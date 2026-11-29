@@ -13,6 +13,7 @@ import '../../../core/services/cache_service.dart';
 import '../../contacts/providers/contacts_provider.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/socket_service.dart';
+import '../../../translate/translate_overlay.dart'; // XAME_TRANSLATE_V1
 import '../../../core/theme/app_theme.dart';
 import '../../../core/config/constants.dart';
 import '../screen_share.dart';
@@ -64,6 +65,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final socket = ref.read(socketServiceProvider);
     final user   = ref.read(currentUserProvider);
     _screenShare = ScreenShareService(socket);
+    TranslateOverlay.attach(context, ref, widget.userId, user?.xameId); // XAME_TRANSLATE_V1
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final service = ref.read(webRTCServiceProvider);
       if (!widget.isIncoming &&
@@ -165,6 +167,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
 
   @override
   void dispose() {
+    TranslateOverlay.detach(); // XAME_TRANSLATE_V1
     _callStateSub?.cancel();
     _remoteStreamSub?.cancel();
     _callEndReasonSub?.cancel();

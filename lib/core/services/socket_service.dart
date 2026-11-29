@@ -68,6 +68,7 @@ class SocketService {
   final _callEndedCtrl        = StreamController<String>.broadcast();
   final _callHeldCtrl         = StreamController<String>.broadcast();
   final _callResumedCtrl      = StreamController<String>.broadcast();
+  final _callCaptionCtrl      = StreamController<Map<String, dynamic>>.broadcast(); // XAME_TRANSLATE_V1
   final _callAcknowledgedCtrl = StreamController<String>.broadcast();
   final _messagesDeletedCtrl  = StreamController<MessagesDeletedData>.broadcast();
   final _messageEditedCtrl    = StreamController<Map<String, dynamic>>.broadcast();
@@ -118,6 +119,7 @@ class SocketService {
   Stream<String>                    get callEnded        => _callEndedCtrl.stream;
   Stream<String>                    get callHeld         => _callHeldCtrl.stream;
   Stream<String>                    get callResumed      => _callResumedCtrl.stream;
+  Stream<Map<String, dynamic>>      get callCaption      => _callCaptionCtrl.stream; // XAME_TRANSLATE_V1
   Stream<String>                    get callAcknowledged => _callAcknowledgedCtrl.stream;
   Stream<MessagesDeletedData>       get messagesDeleted  => _messagesDeletedCtrl.stream;
   Stream<Map<String, dynamic>>      get messageEdited    => _messageEditedCtrl.stream;
@@ -477,6 +479,7 @@ class SocketService {
     socket.on('call-ended', (d) => _callEndedCtrl.add(d?['senderId'] ?? ''));
     socket.on('call-held', (d) => _callHeldCtrl.add(d?['senderId'] ?? ''));
     socket.on('call-resumed', (d) => _callResumedCtrl.add(d?['senderId'] ?? ''));
+    socket.on('call-caption', (d) { if (d is Map) _callCaptionCtrl.add(Map<String, dynamic>.from(d)); }); // XAME_TRANSLATE_V1
     socket.on('call-unanswered-ack', (d) => _callUnansweredAckCtrl.add(d?['recipientId'] ?? ''));
 
     // ── Wallet ────────────────────────────────────────────────────────────
@@ -759,6 +762,7 @@ class SocketService {
     _callEndedCtrl.close();
     _callHeldCtrl.close();
     _callResumedCtrl.close();
+    _callCaptionCtrl.close(); // XAME_TRANSLATE_V1
     _callAcknowledgedCtrl.close();
     _messagesDeletedCtrl.close();
     _messageEditedCtrl.close();
