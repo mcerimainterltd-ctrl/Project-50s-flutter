@@ -49,6 +49,7 @@ class CallTranslator extends ChangeNotifier {
   String status = 'Off';
   final List<CaptionLine> lines = [];
   int _seq = 0;
+  Timer? _restart;
   bool _disposed = false;
 
   void init() {
@@ -108,11 +109,17 @@ class CallTranslator extends ChangeNotifier {
 
   Future<void> stop() async {
     active = false;
+    _restart?.cancel();
     status = 'Off';
     try {
       await _stt.stop();
     } catch (_) {}
     _notify();
+  }
+
+  void _scheduleListen(int ms) {
+    _restart?.cancel();
+    _restart = Timer(Duration(milliseconds: ms), _listen);
   }
 
   void _listen() {
@@ -133,12 +140,16 @@ class CallTranslator extends ChangeNotifier {
       _notify();
     }
     if ((s == 'done' || s == 'notListening') && active) {
-      Future.delayed(const Duration(milliseconds: 400), _listen);
+      _scheduleListen(500);
     }
   }
 
   void _onSttError(SpeechRecognitionError e) {
     if (e.errorMsg == 'error_speech_timeout' || e.errorMsg == 'error_no_match') return;
+    if (e.errorMsg == 'error_busy') {
+      _scheduleListen(1500);
+      return;
+    }
     if (e.permanent) {
       status = 'Mic error: ${e.errorMsg}';
       _notify();
@@ -162,7 +173,7 @@ class CallTranslator extends ChangeNotifier {
     speakLang = v;
     _notify();
     if (active) {
-      _stt.cancel().then((_) => _listen());
+      _stt.cancel().then((_) => _scheduleListen(600));
     }
   }
 
@@ -180,6 +191,7 @@ class CallTranslator extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _restart?.cancel();
     _capSub?.cancel();
     _stt.cancel();
     _tts.stop();
