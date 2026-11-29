@@ -77,7 +77,7 @@ class CallTranslator extends ChangeNotifier {
     final t = await api.translate(text, lang, readLang);
     if (_disposed) return;
     if (t == null) {
-      _add(CaptionLine(mine: false, text: text, note: 'not translated'));
+      _add(CaptionLine(mine: false, text: text, note: 'not translated (${api.lastError ?? 'unknown'})'));
     } else {
       _add(CaptionLine(mine: false, text: t, original: text));
       _speak(t);
@@ -138,6 +138,7 @@ class CallTranslator extends ChangeNotifier {
   }
 
   void _onSttError(SpeechRecognitionError e) {
+    if (e.errorMsg == 'error_speech_timeout' || e.errorMsg == 'error_no_match') return;
     if (e.permanent) {
       status = 'Mic error: ${e.errorMsg}';
       _notify();

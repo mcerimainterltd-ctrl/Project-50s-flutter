@@ -91,19 +91,22 @@ class _TranslateLayerState extends State<_TranslateLayer> {
         child: Text(s, style: const TextStyle(color: Colors.white70, fontSize: 12)),
       );
 
-  Widget _langDrop(String value, void Function(String) onPick) =>
-      DropdownButton<String>(
-        value: value,
-        isExpanded: true,
-        dropdownColor: const Color(0xFF222222),
-        style: const TextStyle(color: Colors.white, fontSize: 14),
-        items: [
+  Widget _langDrop(String value, void Function(String) onPick) => Wrap(
+        spacing: 6,
+        runSpacing: 2,
+        children: [
           for (final e in kTranslateLangs.entries)
-            DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ChoiceChip(
+              label: Text(e.value),
+              labelStyle: const TextStyle(color: Colors.white, fontSize: 12),
+              backgroundColor: const Color(0xFF2A2A2A),
+              selectedColor: const Color(0xFF1B8A5A),
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              selected: e.key == value,
+              onSelected: (_) => onPick(e.key),
+            ),
         ],
-        onChanged: (v) {
-          if (v != null) onPick(v);
-        },
       );
 
   Widget _settings(CallTranslator t) => Material(
@@ -119,10 +122,13 @@ class _TranslateLayerState extends State<_TranslateLayer> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const Text('Each person sets their own languages.',
+                  style: TextStyle(color: Colors.white54, fontSize: 11)),
+              const SizedBox(height: 8),
               _label('I speak'),
               _langDrop(t.speakLang, t.setSpeakLang),
               const SizedBox(height: 8),
-              _label('Show captions in'),
+              _label('Translate what they say into'),
               _langDrop(t.readLang, t.setReadLang),
               Row(children: [
                 const Expanded(
