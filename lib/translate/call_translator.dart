@@ -50,6 +50,7 @@ class CallTranslator extends ChangeNotifier {
   final List<CaptionLine> lines = [];
   int _seq = 0;
   Timer? _restart;
+  int _busy = 0;
   bool _disposed = false;
 
   void init() {
@@ -124,6 +125,8 @@ class CallTranslator extends ChangeNotifier {
 
   void _listen() {
     if (!active || _disposed || _stt.isListening) return;
+    status = 'Requesting mic…';
+    _notify();
     _stt.listen(
       onResult: (r) {
         if (r.finalResult) _send(r.recognizedWords);
@@ -135,10 +138,9 @@ class CallTranslator extends ChangeNotifier {
   }
 
   void _onSttStatus(String s) {
-    if (s == 'listening') {
-      status = 'Listening…';
-      _notify();
-    }
+    if (s == 'listening') _busy = 0;
+    status = s == 'listening' ? 'Listening…' : 'Recogniser: $s';
+    _notify();
     if ((s == 'done' || s == 'notListening') && active) {
       _scheduleListen(500);
     }
@@ -147,6 +149,9 @@ class CallTranslator extends ChangeNotifier {
   void _onSttError(SpeechRecognitionError e) {
     if (e.errorMsg == 'error_speech_timeout' || e.errorMsg == 'error_no_match') return;
     if (e.errorMsg == 'error_busy') {
+      _busy++;
+      status = 'Mic busy (retry $_busy)';
+      _notify();
       _scheduleListen(1500);
       return;
     }
