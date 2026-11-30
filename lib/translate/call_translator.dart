@@ -51,6 +51,7 @@ class CallTranslator extends ChangeNotifier {
   int _seq = 0;
   Timer? _restart;
   int _busy = 0;
+  String _heard = '';
   bool _disposed = false;
 
   void init() {
@@ -129,6 +130,11 @@ class CallTranslator extends ChangeNotifier {
     _notify();
     _stt.listen(
       onResult: (r) {
+        if (r.recognizedWords.isNotEmpty) {
+          _heard = r.recognizedWords;
+          status = 'Listening… heard: $_heard';
+          _notify();
+        }
         if (r.finalResult) _send(r.recognizedWords);
       },
       localeId: _sttLocales[speakLang] ?? 'en_US',
@@ -139,7 +145,7 @@ class CallTranslator extends ChangeNotifier {
 
   void _onSttStatus(String s) {
     if (s == 'listening') _busy = 0;
-    status = s == 'listening' ? 'Listening…' : 'Recogniser: $s';
+    status = (s == 'listening' ? 'Listening…' : 'Recogniser: $s') + (_heard.isEmpty ? '' : ' · heard: $_heard');
     _notify();
     if ((s == 'done' || s == 'notListening') && active) {
       _scheduleListen(500);
