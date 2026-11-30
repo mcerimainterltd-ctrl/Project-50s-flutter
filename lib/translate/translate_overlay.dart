@@ -49,6 +49,13 @@ class _TranslateLayer extends StatefulWidget {
 
 class _TranslateLayerState extends State<_TranslateLayer> {
   bool _open = false;
+  final TextEditingController _typed = TextEditingController();
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -136,6 +143,31 @@ class _TranslateLayerState extends State<_TranslateLayer> {
                       style: TextStyle(color: Colors.white70, fontSize: 12)),
                 ),
                 Switch(value: t.speakAloud, onChanged: t.setSpeakAloud),
+              ]),
+              const SizedBox(height: 6),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _typed,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    decoration: const InputDecoration(
+                      hintText: 'Type to translate…',
+                      hintStyle: TextStyle(color: Colors.white38, fontSize: 13),
+                      isDense: true,
+                    ),
+                    onSubmitted: (v) {
+                      t.sendTyped(v);
+                      _typed.clear();
+                    },
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.send, color: Colors.white),
+                  onPressed: () {
+                    t.sendTyped(_typed.text);
+                    _typed.clear();
+                  },
+                ),
               ]),
               Text(t.status,
                   style: const TextStyle(color: Colors.white54, fontSize: 11)),

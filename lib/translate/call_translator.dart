@@ -180,6 +180,8 @@ class CallTranslator extends ChangeNotifier {
     });
   }
 
+  void sendTyped(String raw) => _send(raw);
+
   void setSpeakLang(String v) {
     speakLang = v;
     _notify();
