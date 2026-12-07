@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
 import 'package:http/http.dart' as http;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -134,6 +135,42 @@ class XameTelVoiceService {
       );
 
       return registered == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // XAMETEL_PLACECALL_V1: outgoing in-app call; token request carries the session
+  Future<bool> placeCall(String to) async {
+    final userId = _registeredUserId;
+    if (userId == null || userId.isEmpty || to.isEmpty) return false;
+
+    try {
+      final sessionToken =
+          await const FlutterSecureStorage().read(key: 'xame:sessionToken');
+      final response = await http.get(
+        Uri.parse('${AppConstants.serverUrl}/api/pstn/token/$userId'),
+        headers: {
+          if (sessionToken != null && sessionToken.isNotEmpty)
+            'Authorization': 'Bearer $sessionToken',
+        },
+      ).timeout(const Duration(seconds: 15));
+
+      if (response.statusCode != 200) return false;
+
+      final data = jsonDecode(response.body);
+      final accessToken = data['token'] as String?;
+      if (data['success'] != true ||
+          accessToken == null ||
+          accessToken.isEmpty) {
+        return false;
+      }
+
+      final started = await _channel.invokeMethod<bool>(
+        'placeCall',
+        {'accessToken': accessToken, 'to': to},
+      );
+      return started == true;
     } catch (_) {
       return false;
     }

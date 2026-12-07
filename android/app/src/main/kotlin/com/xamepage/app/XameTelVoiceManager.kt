@@ -8,6 +8,7 @@ import com.twilio.voice.Call
 import com.twilio.voice.CallInvite
 import com.twilio.voice.CancelledCallInvite
 import com.twilio.voice.MessageListener
+import com.twilio.voice.ConnectOptions
 import com.twilio.voice.Voice
 import io.flutter.plugin.common.MethodChannel
 import java.util.ArrayDeque
@@ -56,6 +57,12 @@ object XameTelVoiceManager {
                 "rejectIncomingCall" -> {
                     val callSid = call.argument<String>("callSid")
                     result.success(rejectIncomingCall(callSid))
+                }
+
+                "placeCall" -> {
+                    val accessToken = call.argument<String>("accessToken")
+                    val to = call.argument<String>("to")
+                    result.success(placeCall(accessToken, to))
                 }
 
                 "disconnectActiveCall" -> {
@@ -199,6 +206,103 @@ object XameTelVoiceManager {
                 "Failed to process Twilio Voice message",
                 e
             )
+            false
+        }
+    }
+
+    // XAMETEL_PLACECALL_V1: outgoing in-app call through the TwiML App
+    fun setAppContext(context: Context) {
+        applicationContext = context.applicationContext
+    }
+
+    private fun placeCall(accessToken: String?, to: String?): Boolean {
+        if (accessToken.isNullOrBlank() || to.isNullOrBlank()) return false
+        val context = applicationContext ?: return false
+        if (activeCall != null) return false
+
+        return try {
+            val params = HashMap<String, String>()
+            params["To"] = to
+            val options = ConnectOptions.Builder(accessToken)
+                .params(params)
+                .build()
+
+            activeCall = Voice.connect(
+                context,
+                options,
+                object : Call.Listener {
+                    override fun onRinging(call: Call) {
+                        publishEvent(
+                            mapOf<String, Any?>(
+                                "event" to "call_ringing",
+                                "callSid" to (call.sid ?: "")
+                            )
+                        )
+                    }
+
+                    override fun onConnected(call: Call) {
+                        activeCall = call
+                        publishEvent(
+                            mapOf<String, Any?>(
+                                "event" to "call_connected",
+                                "callSid" to (call.sid ?: "")
+                            )
+                        )
+                    }
+
+                    override fun onConnectFailure(
+                        call: Call,
+                        callException: com.twilio.voice.CallException
+                    ) {
+                        activeCall = null
+                        publishEvent(
+                            mapOf<String, Any?>(
+                                "event" to "call_error",
+                                "callSid" to (call.sid ?: ""),
+                                "message" to callException.message
+                            )
+                        )
+                    }
+
+                    override fun onDisconnected(
+                        call: Call,
+                        callException: com.twilio.voice.CallException?
+                    ) {
+                        activeCall = null
+                        publishEvent(
+                            mapOf<String, Any?>(
+                                "event" to "call_disconnected",
+                                "callSid" to (call.sid ?: "")
+                            )
+                        )
+                    }
+
+                    override fun onReconnecting(
+                        call: Call,
+                        callException: com.twilio.voice.CallException
+                    ) {
+                        publishEvent(
+                            mapOf<String, Any?>(
+                                "event" to "call_reconnecting",
+                                "callSid" to (call.sid ?: "")
+                            )
+                        )
+                    }
+
+                    override fun onReconnected(call: Call) {
+                        publishEvent(
+                            mapOf<String, Any?>(
+                                "event" to "call_reconnected",
+                                "callSid" to (call.sid ?: "")
+                            )
+                        )
+                    }
+                }
+            )
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to place XameTel call", e)
+            activeCall = null
             false
         }
     }

@@ -15,6 +15,7 @@ import 'package:xamepage/core/theme/app_theme.dart';
 import 'package:xamepage/core/services/cache_service.dart';
 import '../core/services/auth_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:xamepage/features/xametel/screens/xametel_outgoing_call_screen.dart';
 
 // ── Colours ───────────────────────────────────────────────────────────────────
 
@@ -611,6 +612,7 @@ class _PhoneScreenState extends State<PhoneScreen>
     }
 
     // Get rate for this country from already-loaded _rates map
+    if (_rates[_country.code] == null) { _snack('Calls to ${_country.name} are not available yet'); return; }
     final rateData   = _rates[_country.code] ?? _rates['default'];
     final rate       = ((rateData is Map ? rateData['rate'] : rateData) ?? 20).toDouble();
     final currency   = _country.currency;
@@ -740,12 +742,26 @@ class _PhoneScreenState extends State<PhoneScreen>
 
     if (confirmed != true) return;
 
+    // XAMETEL_SDK_CALL_V1: in-app audio call through the Twilio Voice SDK
+    final micStatus = await Permission.microphone.request();
+    if (!micStatus.isGranted) {
+      _snack('Microphone permission is needed to place a call');
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => XameTelOutgoingCallScreen(to: full),
+    ));
+    if (mounted) _loadCredits();
+    return;
+
     // Initiate call via server → Twilio
     _snack('📞 Connecting…');
     try {
+      final xmTok = await const FlutterSecureStorage().read(key: 'xame:sessionToken');
       final r = await http.post(
         Uri.parse('${widget.serverUrl}/api/pstn/call'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json', if (xmTok != null && xmTok.isNotEmpty) 'Authorization': 'Bearer $xmTok'},
         body: jsonEncode({
           'userId':      widget.userId,
           'to':          full,
@@ -1568,8 +1584,7 @@ class _KeypadTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rateData = (rates[country.code] as Map?) ??
-        (rates['default'] as Map?);
+    final rateData = (rates[country.code] as Map?);
     final rate = rateData?['rate']?.toString() ?? (rates.isEmpty ? '...' : '—');
 
     return SingleChildScrollView(

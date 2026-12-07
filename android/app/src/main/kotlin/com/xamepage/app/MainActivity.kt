@@ -344,6 +344,8 @@ class MainActivity : FlutterFragmentActivity() {
             "com.xamepage.app/xametel"
         )
         XameTelVoiceManager.attachFlutterChannel(xameTelChannel)
+        // XAMETEL_CONTEXT_V1: lets the manager place outgoing calls before any push arrives
+        XameTelVoiceManager.setAppContext(applicationContext)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
