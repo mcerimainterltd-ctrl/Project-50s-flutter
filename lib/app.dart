@@ -796,7 +796,21 @@ class _XamePageAppState extends ConsumerState<XamePageApp> {
         return Stack(
           fit: StackFit.expand,
           children: [
-            child ?? const SizedBox.shrink(),
+            Builder(builder: (navCtx) { // NAVBAR_GLOBAL_V1
+              final mq = MediaQuery.of(navCtx);
+              final bar = (mq.viewPadding.bottom - mq.viewInsets.bottom)
+                  .clamp(0.0, double.infinity).toDouble();
+              return Padding(
+                padding: EdgeInsets.only(bottom: bar),
+                child: MediaQuery(
+                  data: mq.copyWith(
+                    padding: mq.padding.copyWith(bottom: 0),
+                    viewPadding: mq.viewPadding.copyWith(bottom: 0),
+                  ),
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              );
+            }),
             const _StorageHealthOverlay(),
             const _ActiveCallMiniBar(),
           ],

@@ -271,7 +271,36 @@ class _PhoneScreenState extends State<PhoneScreen>
   String _q = '';
 
   // Keypad
-  String   _dial    = '';
+  final TextEditingController _dialCtrl = TextEditingController(); // DIAL_EDIT_V1
+  String get _dial => _dialCtrl.text;
+
+  void _dialInsert(String d) {
+    final t = _dialCtrl.text;
+    final sel = _dialCtrl.selection;
+    final s = sel.isValid ? sel.start : t.length;
+    final e = sel.isValid ? sel.end : t.length;
+    if (d == '+' && (s != 0 || t.startsWith('+'))) return;
+    _dialCtrl.value = TextEditingValue(
+      text: t.replaceRange(s, e, d),
+      selection: TextSelection.collapsed(offset: s + d.length),
+    );
+    setState(() {});
+  }
+
+  void _dialBackspace() {
+    final t = _dialCtrl.text;
+    if (t.isEmpty) return;
+    final sel = _dialCtrl.selection;
+    final s = sel.isValid ? sel.start : t.length;
+    final e = sel.isValid ? sel.end : t.length;
+    if (s == e && s == 0) return;
+    final from = s == e ? s - 1 : s;
+    _dialCtrl.value = TextEditingValue(
+      text: t.replaceRange(from, e, ''),
+      selection: TextSelection.collapsed(offset: from),
+    );
+    setState(() {});
+  }
   List<_Country> _countries = _kCountries;
   _Country _country = _kCountries.first;
   Map<String, double> _fxRates = {}; // currency -> NGN rate
@@ -1033,16 +1062,13 @@ class _PhoneScreenState extends State<PhoneScreen>
             ),
             // Keypad
             _KeypadTab(
-              dial:        _dial,
+              dial: _dial, dialCtrl: _dialCtrl,
               country:     _country,
               creditsCurr: _creditsCurr,
               credits:     _credits,
               rates:       _rates,
-              onDigit:     (d) => setState(() => _dial += d),
-              onBackspace: () => setState(() {
-                if (_dial.isNotEmpty)
-                  _dial = _dial.substring(0, _dial.length - 1);
-              }),
+              onDigit:     _dialInsert,
+              onBackspace: _dialBackspace,
               onPickCountry: _pickCountry,
               onCall: () => _callNumber(_dial),
               onSms:  () => _smsNumber(_dial),
@@ -1584,13 +1610,14 @@ class _KeypadTab extends StatelessWidget {
   final Map<String, dynamic> rates;
   final void Function(String) onDigit;
   final VoidCallback onBackspace, onPickCountry, onCall, onSms;
+  final TextEditingController? dialCtrl; // DIAL_EDIT_V1
 
   _KeypadTab({
     required this.dial,         required this.country,
     required this.creditsCurr,  required this.credits,
     required this.rates,        required this.onDigit,
     required this.onBackspace,  required this.onPickCountry,
-    required this.onCall,       required this.onSms,
+    required this.onCall,       required this.onSms, this.dialCtrl,
   });
 
   @override
@@ -1635,7 +1662,7 @@ class _KeypadTab extends StatelessWidget {
 
         // Number display
         SizedBox(height: 60, child: Center(
-          child: dial.isEmpty
+          child: dialCtrl != null ? _dialField(context, dialCtrl!) : dial.isEmpty
             ? Text('Enter number',
                 style: TextStyle(color: context.xMuted,
                     fontSize: 22, letterSpacing: 4, fontWeight: FontWeight.w300))
@@ -1656,7 +1683,7 @@ class _KeypadTab extends StatelessWidget {
             ...['1','2','3','4','5','6','7','8','9'].map(
               (k) => _DialKey(label: k, sub: _kSub[k] ?? '', onTap: () => onDigit(k))),
             _DialKey(label: '*',  sub: '', onTap: () => onDigit('*')),
-            _DialKey(label: '0',  sub: '+', onTap: () => onDigit('0')),
+            _DialKey(label: '0',  sub: '+', onTap: () => onDigit('0'), onLongPress: () => onDigit('+')),
             _DialKey(label: '#',  sub: '', onTap: () => onDigit('#')),
           ],
         ),
@@ -1727,8 +1754,9 @@ class _KeypadTab extends StatelessWidget {
 class _DialKey extends StatefulWidget {
   final String label, sub;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress; // DIAL_PLUS_V1
   const _DialKey({required this.label, required this.sub,
-      required this.onTap});
+      required this.onTap, this.onLongPress});
   @override
   State<_DialKey> createState() => _DialKeyState();
 }
@@ -1754,6 +1782,7 @@ class _DialKeyState extends State<_DialKey>
     onTapDown:   (_) { HapticFeedback.lightImpact(); _ctrl.forward(); },
     onTapUp:     (_) { _ctrl.reverse(); widget.onTap(); },
     onTapCancel: ()  => _ctrl.reverse(),
+    onLongPress: widget.onLongPress == null ? null : () { HapticFeedback.mediumImpact(); widget.onLongPress!(); },
     child: ScaleTransition(
       scale: _scale,
       child: Container(
@@ -2192,6 +2221,34 @@ class _TabBtn extends StatelessWidget {
             fontSize:   12,
             fontWeight: selected ? FontWeight.w700 : FontWeight.normal)),
       ),
+    ),
+  );
+}
+
+// DIAL_EDIT_V1: editable, selectable, copyable number display
+Widget _dialField(BuildContext context, TextEditingController ctrl) {
+  return TextField(
+    controller: ctrl,
+    keyboardType: TextInputType.none,
+    showCursor: true,
+    enableInteractiveSelection: true,
+    textAlign: TextAlign.center,
+    cursorColor: context.xAccent,
+    onTapOutside: (_) {},
+    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+*#]'))],
+    style: TextStyle(
+        color: context.xText, fontSize: 28,
+        fontWeight: FontWeight.w300, letterSpacing: 5),
+    decoration: InputDecoration(
+      filled: false,
+      isCollapsed: true,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      hintText: 'Enter number',
+      hintStyle: TextStyle(
+          color: context.xMuted, fontSize: 22,
+          letterSpacing: 4, fontWeight: FontWeight.w300),
     ),
   );
 }
