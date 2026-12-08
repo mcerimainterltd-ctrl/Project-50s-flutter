@@ -262,6 +262,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen>
   Widget _buildBottomNav() {
     final ctx = context;
     return Container(
+    padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewPadding.bottom), // NAVBAR_INSET_V1
     decoration: BoxDecoration(
       color: ctx.xSurface,
       border: Border(top: BorderSide(

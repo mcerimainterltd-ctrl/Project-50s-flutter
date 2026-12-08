@@ -118,6 +118,7 @@ class _XameTelOutgoingCallScreenState
         body: SafeArea(
           child: Column(
             children: [
+              const SizedBox(width: double.infinity), // XAMETEL_CENTER_V1: full-width Column so children centre
               const Spacer(flex: 2),
               CircleAvatar(
                 radius: 56,
