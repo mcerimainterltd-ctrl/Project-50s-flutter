@@ -17,6 +17,15 @@ import '../core/services/auth_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:xamepage/features/xametel/screens/xametel_outgoing_call_screen.dart';
 
+// XAMETEL_AUTH_HEADERS_V1: session token for call-credits requests
+Future<Map<String, String>> _xmAuthHeaders({bool json = false}) async {
+  final tok = await const FlutterSecureStorage().read(key: 'xame:sessionToken');
+  return {
+    if (json) 'Content-Type': 'application/json',
+    if (tok != null && tok.isNotEmpty) 'Authorization': 'Bearer $tok',
+  };
+}
+
 // ── Colours ───────────────────────────────────────────────────────────────────
 
 // ── Models ────────────────────────────────────────────────────────────────────
@@ -312,7 +321,7 @@ class _PhoneScreenState extends State<PhoneScreen>
   Future<void> _loadCredits() async {
     try {
       final r = await http.get(Uri.parse(
-          '${widget.serverUrl}/api/call-credits/${widget.userId}'))
+          '${widget.serverUrl}/api/call-credits/${widget.userId}'), headers: await _xmAuthHeaders())
           .timeout(const Duration(seconds: 8));
       final d = jsonDecode(r.body);
       if (d['success'] == true && mounted) setState(() {
@@ -596,8 +605,10 @@ class _PhoneScreenState extends State<PhoneScreen>
   // Server handles Twilio call creation, credit deduction, and call logging.
   Future<void> _callNumber(String number) async {
     if (number.isEmpty) { _snack('No number entered'); return; }
-    final full = number.startsWith('+')
-        ? number : '${_country.dial}$number';
+    // XAMETEL_TRUNK_ZERO_APP_V1: drop the trunk 0 typed after the country code
+    final full = (number.startsWith('+')
+        ? number : '${_country.dial}$number')
+        .replaceFirstMapped(RegExp(r'^\+(234|233|254)0'), (m) => '+${m[1]}');
 
     // Auto-detect country from dialed number
     if (number.startsWith('+')) {
@@ -1919,7 +1930,7 @@ class _TopUpSheetState extends State<_TopUpSheet> {
     try {
       final r = await http.post(
         Uri.parse('${widget.serverUrl}/api/call-credits/topup'),
-        headers: {'Content-Type': 'application/json'},
+        headers: await _xmAuthHeaders(json: true),
         body: jsonEncode({'userId': widget.userId, 'amount': amt}),
       ).timeout(const Duration(seconds: 10));
       final d = jsonDecode(r.body);
@@ -1950,7 +1961,7 @@ class _TopUpSheetState extends State<_TopUpSheet> {
     try {
       final r = await http.post(
         Uri.parse('${widget.serverUrl}/api/call-credits/recharge'),
-        headers: {'Content-Type': 'application/json'},
+        headers: await _xmAuthHeaders(json: true),
         body: jsonEncode({'userId': widget.userId, 'token': token}),
       ).timeout(Duration(seconds: 10));
       final d = jsonDecode(r.body);
