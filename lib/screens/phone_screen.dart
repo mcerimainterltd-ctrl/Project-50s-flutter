@@ -662,6 +662,7 @@ class _PhoneScreenState extends State<PhoneScreen>
 
     // Show confirmation sheet before calling
     if (!mounted) return;
+    final routeSel = ValueNotifier<String>('phone'); // XAMETEL_ROUTE_UI_V1: Phone number / SIP choice for this call
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: XameColors.darkSurface,
@@ -691,6 +692,24 @@ class _PhoneScreenState extends State<PhoneScreen>
             ]),
           ),
           SizedBox(height: 12),
+          // XAMETEL_ROUTE_UI_V1: route switch, Nigeria only
+          if (_country.code == 'NG') ...[
+            ValueListenableBuilder<String>(
+              valueListenable: routeSel,
+              builder: (ctx, v, child) => Row(children: [
+                Expanded(child: ChoiceChip(
+                  label: const Center(child: Text('Phone number')),
+                  selected: v == 'phone',
+                  onSelected: (sel) => routeSel.value = 'phone')),
+                const SizedBox(width: 10),
+                Expanded(child: ChoiceChip(
+                  label: const Center(child: Text('SIP')),
+                  selected: v == 'sip',
+                  onSelected: (sel) => routeSel.value = 'sip')),
+              ]),
+            ),
+            const SizedBox(height: 12),
+          ],
           // Rate and balance
           Row(children: [
             Expanded(child: Container(
@@ -790,7 +809,7 @@ class _PhoneScreenState extends State<PhoneScreen>
     }
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => XameTelOutgoingCallScreen(to: full),
+      builder: (_) => XameTelOutgoingCallScreen(to: full, route: routeSel.value),
     ));
     if (mounted) _loadCredits();
     return;

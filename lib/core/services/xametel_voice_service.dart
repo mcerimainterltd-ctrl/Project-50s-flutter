@@ -141,7 +141,8 @@ class XameTelVoiceService {
   }
 
   // XAMETEL_PLACECALL_V1: outgoing in-app call; token request carries the session
-  Future<bool> placeCall(String to) async {
+  // XAMETEL_ROUTE_PARAM_V1: optional route ('phone' default, 'sip') is sent with the token request
+  Future<bool> placeCall(String to, {String route = 'phone'}) async {
     final userId = _registeredUserId;
     if (userId == null || userId.isEmpty || to.isEmpty) return false;
 
@@ -149,7 +150,7 @@ class XameTelVoiceService {
       final sessionToken =
           await const FlutterSecureStorage().read(key: 'xame:sessionToken');
       final response = await http.get(
-        Uri.parse('${AppConstants.serverUrl}/api/pstn/token/$userId'),
+        Uri.parse('${AppConstants.serverUrl}/api/pstn/token/$userId${route == 'sip' ? '?route=sip' : ''}'),
         headers: {
           if (sessionToken != null && sessionToken.isNotEmpty)
             'Authorization': 'Bearer $sessionToken',
