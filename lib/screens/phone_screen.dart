@@ -259,6 +259,7 @@ class _PhoneScreenState extends State<PhoneScreen>
   String _creditsCurr = 'NGN';
   bool _creditsHidden = true;
   Map<String, dynamic> _rates = {};
+  Map<String, dynamic> _sipRates = {}; // XAMETEL_SIP_PRICE_UI_V1
 
   // Recents
   List<_CallRecord> _recents = [];
@@ -367,7 +368,7 @@ class _PhoneScreenState extends State<PhoneScreen>
           .timeout(const Duration(seconds: 8));
       final d = jsonDecode(r.body);
       if (d['success'] == true && mounted)
-        setState(() => _rates = d['rates'] ?? {});
+        setState(() { _rates = d['rates'] ?? {}; _sipRates = d['sipRates'] ?? {}; }); // XAMETEL_SIP_PRICE_UI_V1
     } catch (_) {}
   }
 
@@ -671,12 +672,16 @@ class _PhoneScreenState extends State<PhoneScreen>
     routeSel.addListener(() {
       const FlutterSecureStorage().write(key: 'xame:callRoute', value: routeSel.value);
     }); // XAMETEL_ROUTE_UI_V1: Phone number / SIP choice for this call
+    // XAMETEL_SIP_PRICE_UI_V1: price shown and checked follows the selected route
+    final double? sipRateNow = (_country.code == 'NG' && _sipRates['NG'] is num) ? (_sipRates['NG'] as num).toDouble() : null;
+    double xtEff() => (sipRateNow != null && routeSel.value == 'sip') ? sipRateNow : rate;
+    String xtRateText() => (sipRateNow != null && routeSel.value == 'sip') ? '$currency ${(sipRateNow * fxRate).toStringAsFixed(2)}' : rateDisplay;
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: XameColors.darkSurface,
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => Padding(
+      builder: (_) => ValueListenableBuilder<String>(valueListenable: routeSel, builder: (_c, _rv, _ch) => Padding(
         padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + MediaQuery.of(context).viewPadding.bottom), // NAVBAR_INSET_V1
         child: Column(mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -730,7 +735,7 @@ class _PhoneScreenState extends State<PhoneScreen>
                 Text('Rate / min',
                     style: TextStyle(color: Colors.white54, fontSize: 11)),
                 SizedBox(height: 4),
-                Text(rateDisplay,
+                Text(xtRateText(),
                     style: TextStyle(color: XameColors.primary,
                         fontSize: 15, fontWeight: FontWeight.w700)),
               ]),
@@ -748,14 +753,14 @@ class _PhoneScreenState extends State<PhoneScreen>
                 const SizedBox(height: 4),
                 Text('$_creditsCurr ${_credits.toStringAsFixed(2)}',
                     style: TextStyle(
-                        color: _credits >= rate
+                        color: _credits >= xtEff()
                             ? XameColors.accent
                             : XameColors.danger,
                         fontSize: 15, fontWeight: FontWeight.w700)),
               ]),
             )),
           ]),
-          if (_credits < rate) ...[
+          if (_credits < xtEff()) ...[
             SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(12),
@@ -789,14 +794,14 @@ class _PhoneScreenState extends State<PhoneScreen>
             const SizedBox(width: 12),
             Expanded(flex: 2, child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                  backgroundColor: _credits >= rate
+                  backgroundColor: _credits >= xtEff()
                       ? XameColors.accent
                       : Colors.grey,
                   foregroundColor: Colors.black,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12))),
-              onPressed: _credits >= rate
+              onPressed: _credits >= xtEff()
                   ? () => Navigator.pop(_, true)
                   : null,
               child: const Text('Call Now',
@@ -804,6 +809,7 @@ class _PhoneScreenState extends State<PhoneScreen>
                       fontSize: 15)))),
           ]),
         ]),
+      ),
       ),
     );
 
