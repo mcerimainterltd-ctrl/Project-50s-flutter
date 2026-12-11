@@ -260,6 +260,7 @@ class _PhoneScreenState extends State<PhoneScreen>
   bool _creditsHidden = true;
   Map<String, dynamic> _rates = {};
   Map<String, dynamic> _sipRates = {}; // XAMETEL_SIP_PRICE_UI_V1
+  String _sipBlock = ''; // XAMETEL_SIP_BLOCK_UI_V1
 
   // Recents
   List<_CallRecord> _recents = [];
@@ -368,7 +369,7 @@ class _PhoneScreenState extends State<PhoneScreen>
           .timeout(const Duration(seconds: 8));
       final d = jsonDecode(r.body);
       if (d['success'] == true && mounted)
-        setState(() { _rates = d['rates'] ?? {}; _sipRates = d['sipRates'] ?? {}; }); // XAMETEL_SIP_PRICE_UI_V1
+        setState(() { _rates = d['rates'] ?? {}; _sipRates = d['sipRates'] ?? {}; _sipBlock = (d['sipBlock'] ?? '').toString(); }); // XAMETEL_SIP_PRICE_UI_V1
     } catch (_) {}
   }
 
@@ -675,6 +676,12 @@ class _PhoneScreenState extends State<PhoneScreen>
     // XAMETEL_SIP_PRICE_UI_V1: price shown and checked follows the selected route
     final double? sipRateNow = (_country.code == 'NG' && _sipRates['NG'] is num) ? (_sipRates['NG'] as num).toDouble() : null;
     double xtEff() => (sipRateNow != null && routeSel.value == 'sip') ? sipRateNow : rate;
+    // XAMETEL_SIP_BLOCK_UI_V1: SIP is refused by the server for blocked prefixes, so warn and disable Call Now
+    bool xtBlocked() {
+      if (!(sipRateNow != null && routeSel.value == 'sip')) return false;
+      final digits = full.replaceAll('+', '');
+      return _sipBlock.split(',').map((x) => x.trim().replaceAll('+', '')).where((x) => x.isNotEmpty).any((p) => digits.startsWith(p));
+    }
     String xtRateText() => (sipRateNow != null && routeSel.value == 'sip') ? '$currency ${(sipRateNow * fxRate).toStringAsFixed(2)}' : rateDisplay;
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
@@ -760,6 +767,18 @@ class _PhoneScreenState extends State<PhoneScreen>
               ]),
             )),
           ]),
+          if (xtBlocked()) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                  color: XameColors.danger.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: XameColors.danger.withValues(alpha: 0.2))),
+              child: Text('SIP is not available for this number. Choose Phone number to call it.',
+                  style: TextStyle(color: XameColors.danger, fontSize: 12)),
+            ),
+          ],
           if (_credits < xtEff()) ...[
             SizedBox(height: 10),
             Container(
@@ -794,14 +813,14 @@ class _PhoneScreenState extends State<PhoneScreen>
             const SizedBox(width: 12),
             Expanded(flex: 2, child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                  backgroundColor: _credits >= xtEff()
+                  backgroundColor: (_credits >= xtEff() && !xtBlocked())
                       ? XameColors.accent
                       : Colors.grey,
                   foregroundColor: Colors.black,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12))),
-              onPressed: _credits >= xtEff()
+              onPressed: (_credits >= xtEff() && !xtBlocked())
                   ? () => Navigator.pop(_, true)
                   : null,
               child: const Text('Call Now',
