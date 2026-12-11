@@ -662,7 +662,15 @@ class _PhoneScreenState extends State<PhoneScreen>
 
     // Show confirmation sheet before calling
     if (!mounted) return;
-    final routeSel = ValueNotifier<String>('phone'); // XAMETEL_ROUTE_UI_V1: Phone number / SIP choice for this call
+    final routeSel = ValueNotifier<String>('phone');
+    // XAMETEL_ROUTE_LATCH_V1: remember the last Phone number / SIP choice on this phone
+    try {
+      final savedRoute = await const FlutterSecureStorage().read(key: 'xame:callRoute');
+      if (savedRoute == 'sip') routeSel.value = 'sip';
+    } catch (_) {}
+    routeSel.addListener(() {
+      const FlutterSecureStorage().write(key: 'xame:callRoute', value: routeSel.value);
+    }); // XAMETEL_ROUTE_UI_V1: Phone number / SIP choice for this call
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: XameColors.darkSurface,
@@ -809,7 +817,7 @@ class _PhoneScreenState extends State<PhoneScreen>
     }
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => XameTelOutgoingCallScreen(to: full, route: routeSel.value),
+      builder: (_) => XameTelOutgoingCallScreen(to: full, route: _country.code == 'NG' ? routeSel.value : 'phone'),
     ));
     if (mounted) _loadCredits();
     return;
