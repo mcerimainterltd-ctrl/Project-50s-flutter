@@ -716,21 +716,54 @@ class _PhoneScreenState extends State<PhoneScreen>
           if (_country.code == 'NG' && sipRateNow != null) ...[
             ValueListenableBuilder<String>(
               valueListenable: routeSel,
-              builder: (ctx, v, child) => Row(children: [
-                Expanded(child: ChoiceChip(
-                  label: const Center(child: Text('US')), // XAMETEL_US_UK_V1
-                  selected: v == 'phone',
-                  onSelected: (sel) => routeSel.value = 'phone')),
-                const SizedBox(width: 10),
-                Expanded(child: ChoiceChip(
-                  label: const Center(child: Text('UK')),
-                  selected: v == 'sip',
-                  onSelected: (sel) => routeSel.value = 'sip')),
-              ]),
+              builder: (ctx, v, child) {
+                // XAMETEL_US_UK_MODE_V1: two-level selector, provider (US / UK) then call type (Phn / SIP)
+                final isUk = v == 'sip';
+                Widget seg(String label, bool selected, VoidCallback? onTap, {String? hint}) {
+                  final enabled = onTap != null;
+                  return Expanded(child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTap,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: selected ? XameColors.accent.withValues(alpha: 0.18) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: selected ? XameColors.accent : Colors.white12),
+                      ),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text(label, style: TextStyle(
+                            color: !enabled ? Colors.white24 : (selected ? XameColors.accent : Colors.white70),
+                            fontWeight: FontWeight.w700, fontSize: 14)),
+                        if (hint != null) Text(hint, style: const TextStyle(color: Colors.white24, fontSize: 9)),
+                      ]),
+                    ),
+                  ));
+                }
+                return Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(color: XameColors.darkBg, borderRadius: BorderRadius.circular(12)),
+                    child: Row(children: [
+                      seg('US', !isUk, () => routeSel.value = 'phone'),
+                      const SizedBox(width: 6),
+                      seg('UK', isUk, () => routeSel.value = 'sip'),
+                    ]),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    seg('Phn', v == 'phone', isUk ? null : () {}, hint: isUk ? 'Soon' : null),
+                    const SizedBox(width: 6),
+                    seg('SIP', v == 'sip', isUk ? () {} : null, hint: isUk ? null : 'Soon'),
+                  ]),
+                ]);
+              },
             ),
             const SizedBox(height: 12),
           ],
-          // Rate and balance
+          
+// Rate and balance
           Row(children: [
             Expanded(child: Container(
               padding: const EdgeInsets.symmetric(
