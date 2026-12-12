@@ -713,17 +713,17 @@ class _PhoneScreenState extends State<PhoneScreen>
           ),
           SizedBox(height: 12),
           // XAMETEL_ROUTE_UI_V1: route switch, Nigeria only
-          if (_country.code == 'NG') ...[
+          if (_country.code == 'NG' && sipRateNow != null) ...[
             ValueListenableBuilder<String>(
               valueListenable: routeSel,
               builder: (ctx, v, child) => Row(children: [
                 Expanded(child: ChoiceChip(
-                  label: const Center(child: Text('Phone number')),
+                  label: const Center(child: Text('US')), // XAMETEL_US_UK_V1
                   selected: v == 'phone',
                   onSelected: (sel) => routeSel.value = 'phone')),
                 const SizedBox(width: 10),
                 Expanded(child: ChoiceChip(
-                  label: const Center(child: Text('SIP')),
+                  label: const Center(child: Text('UK')),
                   selected: v == 'sip',
                   onSelected: (sel) => routeSel.value = 'sip')),
               ]),
@@ -775,7 +775,7 @@ class _PhoneScreenState extends State<PhoneScreen>
                   color: XameColors.danger.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: XameColors.danger.withValues(alpha: 0.2))),
-              child: Text('SIP is not available for this number. Choose Phone number to call it.',
+              child: Text('UK is not available for this number. Choose US to call it.',
                   style: TextStyle(color: XameColors.danger, fontSize: 12)),
             ),
           ],
@@ -842,7 +842,7 @@ class _PhoneScreenState extends State<PhoneScreen>
     }
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => XameTelOutgoingCallScreen(to: full, route: _country.code == 'NG' ? routeSel.value : 'phone'),
+      builder: (_) => XameTelOutgoingCallScreen(to: full, route: (_country.code == 'NG' && sipRateNow != null) ? routeSel.value : 'phone'),
     ));
     if (mounted) _loadCredits();
     return;
