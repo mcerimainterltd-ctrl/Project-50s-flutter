@@ -11,6 +11,8 @@ import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_tts/flutter_tts.dart'; // XAMETEL_CALL_OPTIONS_V1
+import '../features/xametel/screens/xametel_numbers_screen.dart';
 import 'package:xamepage/core/theme/app_theme.dart';
 import 'package:xamepage/core/services/cache_service.dart';
 import '../core/services/auth_service.dart';
@@ -261,6 +263,10 @@ class _PhoneScreenState extends State<PhoneScreen>
   Map<String, dynamic> _rates = {};
   Map<String, dynamic> _sipRates = {}; // XAMETEL_SIP_PRICE_UI_V1
   String _sipBlock = ''; // XAMETEL_SIP_BLOCK_UI_V1
+  Map<String, dynamic> _xtCfg = {}; // XAMETEL_CALL_OPTIONS_V1
+  String _xtRoute = 'phone';
+  String _xtCallerId = 'general';
+  bool _xtOptsOpen = false;
 
   // Recents
   List<_CallRecord> _recents = [];
@@ -362,6 +368,173 @@ class _PhoneScreenState extends State<PhoneScreen>
     } catch (_) {}
   }
 
+  // XAMETEL_CALL_OPTIONS_V1: call options (provider, type, caller ID) in a collapsible bar on the keypad.
+  // Labels, availability and messages come from /api/xametel/config, so new options need no app release.
+  Future<void> _xtLoadConfig() async {
+    try {
+      const st = FlutterSecureStorage();
+      final route = await st.read(key: 'xame:callRoute');
+      final cid = await st.read(key: 'xame:callerId');
+      final open = await st.read(key: 'xame:callOptsOpen');
+      if (mounted) {
+        setState(() {
+          _xtRoute = route == 'sip' ? 'sip' : 'phone';
+          _xtCallerId = cid == 'personal' ? 'personal' : 'general';
+          _xtOptsOpen = open == '1';
+        });
+      }
+      final r = await http.get(Uri.parse('${widget.serverUrl}/api/xametel/config'), headers: await _xmAuthHeaders())
+          .timeout(const Duration(seconds: 8));
+      final d = jsonDecode(r.body);
+      if (d is Map && d['success'] == true && mounted) setState(() => _xtCfg = Map<String, dynamic>.from(d));
+    } catch (_) {}
+  }
+
+  bool get _xtUkAvailable => _sipRates['NG'] is num;
+  List _xtOwned() => (((_xtCfg['personal'] as Map?) ?? const {})['owns'] as List?) ?? const [];
+  bool get _xtOwnsLine => _xtOwned().any((l) => l is Map && l['status'] == 'owned');
+  String _xtMsg(String key, String fallback) => ((((_xtCfg['messages'] as Map?) ?? const {})[key]) ?? fallback).toString();
+  Map? _xtCidChoice(String v) {
+    final list = (((_xtCfg['callerId'] as Map?) ?? const {})['choices'] as List?) ?? const [];
+    for (final c in list) {
+      if (c is Map && c['value'] == v) return c;
+    }
+    return null;
+  }
+
+  void _xtSetRoute(String v) {
+    setState(() => _xtRoute = v);
+    const FlutterSecureStorage().write(key: 'xame:callRoute', value: v);
+  }
+
+  void _xtToggleOpen() {
+    setState(() => _xtOptsOpen = !_xtOptsOpen);
+    const FlutterSecureStorage().write(key: 'xame:callOptsOpen', value: _xtOptsOpen ? '1' : '0');
+  }
+
+  Future<void> _xtSetCallerId(String v) async {
+    if (v == 'personal' && !_xtOwnsLine) {
+      final text = _xtMsg('noPersonal', "You don't have a personal number yet. Purchase one.");
+      try { await FlutterTts().speak(text); } catch (_) {}
+      if (!mounted) return;
+      final go = await showModalBottomSheet<bool>(
+        context: context,
+        backgroundColor: XameColors.darkSurface,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        builder: (c) => Padding(
+          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + MediaQuery.of(c).viewPadding.bottom),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Personal number', style: TextStyle(color: XameColors.primary, fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            Text(text, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+            const SizedBox(height: 20),
+            Row(children: [
+              Expanded(child: OutlinedButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Not now', style: TextStyle(color: Colors.white70)))),
+              const SizedBox(width: 12),
+              Expanded(flex: 2, child: ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: XameColors.accent, foregroundColor: Colors.black),
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('Get a number', style: TextStyle(fontWeight: FontWeight.w700)))),
+            ]),
+          ]),
+        ),
+      );
+      if (go == true && mounted) _xtOpenNumbers();
+      return;
+    }
+    setState(() => _xtCallerId = v);
+    await const FlutterSecureStorage().write(key: 'xame:callerId', value: v);
+  }
+
+  void _xtOpenNumbers() {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => XameTelNumbersScreen(serverUrl: widget.serverUrl, config: _xtCfg)))
+        .then((_) { if (mounted) _xtLoadConfig(); });
+  }
+
+  Widget _xtOptionsBar(BuildContext context) {
+    final personal = _xtCidChoice('personal');
+    final personalAvail = personal?['available'] == true;
+    final isUk = _xtRoute == 'sip';
+    final summary = '${isUk ? 'UK' : 'US'} · ${isUk ? 'SIP' : 'Phone'} · ${_xtCallerId == 'personal' ? 'Personal' : 'General'}';
+    Widget seg(String label, bool selected, VoidCallback? onTap, {String? hint}) {
+      final enabled = onTap != null;
+      return Expanded(child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? XameColors.accent.withValues(alpha: 0.18) : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: selected ? XameColors.accent : context.xMuted.withValues(alpha: 0.3)),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(label, style: TextStyle(
+              color: !enabled ? context.xMuted.withValues(alpha: 0.5) : (selected ? XameColors.accent : context.xText),
+              fontWeight: FontWeight.w700, fontSize: 13)),
+            if (hint != null) Text(hint, style: TextStyle(color: context.xMuted, fontSize: 9)),
+          ]),
+        ),
+      ));
+    }
+    Widget row(String title, List<Widget> segs) => Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: TextStyle(color: context.xMuted, fontSize: 11, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        Row(children: segs),
+      ]),
+    );
+    return Container(
+      padding: EdgeInsets.fromLTRB(14, 10, 14, _xtOptsOpen ? 12 : 10),
+      decoration: BoxDecoration(
+        color: context.xText.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.xMuted.withValues(alpha: 0.25))),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _xtToggleOpen,
+          child: Row(children: [
+            Icon(Icons.tune_rounded, size: 18, color: context.xMuted),
+            const SizedBox(width: 8),
+            Expanded(child: Text(summary, style: TextStyle(color: context.xText, fontSize: 13, fontWeight: FontWeight.w600))),
+            Icon(_xtOptsOpen ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, color: context.xMuted, size: 20),
+          ]),
+        ),
+        if (_xtOptsOpen) ...[
+          row('Provider', [
+            seg('US', !isUk, () => _xtSetRoute('phone')),
+            const SizedBox(width: 6),
+            seg('UK', isUk, _xtUkAvailable ? () => _xtSetRoute('sip') : null, hint: _xtUkAvailable ? 'Nigeria only' : 'Unavailable'),
+          ]),
+          row('Type', [
+            seg('Phn', !isUk, isUk ? null : () {}, hint: isUk ? 'Soon' : null),
+            const SizedBox(width: 6),
+            seg('SIP', isUk, isUk ? () {} : null, hint: isUk ? null : 'Soon'),
+          ]),
+          row('Caller ID', [
+            seg('General', _xtCallerId == 'general', () => _xtSetCallerId('general')),
+            const SizedBox(width: 6),
+            seg('Personal', _xtCallerId == 'personal', personalAvail ? () => _xtSetCallerId('personal') : null,
+                hint: personalAvail ? (_xtOwnsLine ? null : 'Get a number') : (personal?['hint'] ?? 'Unavailable').toString()),
+          ]),
+          if (personalAvail) Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _xtOpenNumbers,
+              child: Text(_xtOwnsLine ? 'My number' : 'Get a number', style: TextStyle(color: XameColors.accent, fontSize: 12, fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+
   Future<void> _loadRates() async {
     try {
       final r = await http.get(Uri.parse(
@@ -370,6 +543,7 @@ class _PhoneScreenState extends State<PhoneScreen>
       final d = jsonDecode(r.body);
       if (d['success'] == true && mounted)
         setState(() { _rates = d['rates'] ?? {}; _sipRates = d['sipRates'] ?? {}; _sipBlock = (d['sipBlock'] ?? '').toString(); }); // XAMETEL_SIP_PRICE_UI_V1
+      _xtLoadConfig(); // XAMETEL_CALL_OPTIONS_V1
     } catch (_) {}
   }
 
@@ -682,6 +856,11 @@ class _PhoneScreenState extends State<PhoneScreen>
       final digits = full.replaceAll('+', '');
       return _sipBlock.split(',').map((x) => x.trim().replaceAll('+', '')).where((x) => x.isNotEmpty).any((p) => digits.startsWith(p));
     }
+    // XAMETEL_CALL_OPTIONS_V1: one-line summary of the choices made in the Call options bar
+    String xtSummary() {
+      final uk = _country.code == 'NG' && sipRateNow != null && routeSel.value == 'sip';
+      return '${uk ? 'UK' : 'US'} · ${uk ? 'SIP' : 'Phone'} · ${_xtCallerId == 'personal' ? 'Personal' : 'General'}';
+    }
     String xtRateText() => (sipRateNow != null && routeSel.value == 'sip') ? '$currency ${(sipRateNow * fxRate).toStringAsFixed(2)}' : rateDisplay;
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
@@ -712,57 +891,26 @@ class _PhoneScreenState extends State<PhoneScreen>
             ]),
           ),
           SizedBox(height: 12),
-          // XAMETEL_ROUTE_UI_V1: route switch, Nigeria only
-          if (_country.code == 'NG' && sipRateNow != null) ...[
-            ValueListenableBuilder<String>(
-              valueListenable: routeSel,
-              builder: (ctx, v, child) {
-                // XAMETEL_US_UK_MODE_V1: two-level selector, provider (US / UK) then call type (Phn / SIP)
-                final isUk = v == 'sip';
-                Widget seg(String label, bool selected, VoidCallback? onTap, {String? hint}) {
-                  final enabled = onTap != null;
-                  return Expanded(child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onTap,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: selected ? XameColors.accent.withValues(alpha: 0.18) : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: selected ? XameColors.accent : Colors.white12),
-                      ),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Text(label, style: TextStyle(
-                            color: !enabled ? Colors.white24 : (selected ? XameColors.accent : Colors.white70),
-                            fontWeight: FontWeight.w700, fontSize: 14)),
-                        if (hint != null) Text(hint, style: const TextStyle(color: Colors.white24, fontSize: 9)),
-                      ]),
-                    ),
-                  ));
-                }
-                return Column(mainAxisSize: MainAxisSize.min, children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(color: XameColors.darkBg, borderRadius: BorderRadius.circular(12)),
-                    child: Row(children: [
-                      seg('US', !isUk, () => routeSel.value = 'phone'),
-                      const SizedBox(width: 6),
-                      seg('UK', isUk, () => routeSel.value = 'sip'),
-                    ]),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(children: [
-                    seg('Phn', v == 'phone', isUk ? null : () {}, hint: isUk ? 'Soon' : null),
-                    const SizedBox(width: 6),
-                    seg('SIP', v == 'sip', isUk ? () {} : null, hint: isUk ? null : 'Soon'),
-                  ]),
-                ]);
-              },
-            ),
-            const SizedBox(height: 12),
-          ],
-          
+          // XAMETEL_CALL_OPTIONS_V1: the switches live in the Call options bar; the sheet shows the choice with Change
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(color: XameColors.darkBg, borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              const Icon(Icons.tune_rounded, size: 16, color: Colors.white54),
+              const SizedBox(width: 8),
+              Expanded(child: Text(xtSummary(), style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600))),
+              GestureDetector(
+                onTap: () {
+                  Navigator.pop(_, false);
+                  if (mounted) setState(() => _xtOptsOpen = true);
+                  const FlutterSecureStorage().write(key: 'xame:callOptsOpen', value: '1');
+                },
+                child: Text('Change', style: TextStyle(color: XameColors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 12),
+
 // Rate and balance
           Row(children: [
             Expanded(child: Container(
@@ -875,7 +1023,7 @@ class _PhoneScreenState extends State<PhoneScreen>
     }
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => XameTelOutgoingCallScreen(to: full, route: (_country.code == 'NG' && sipRateNow != null) ? routeSel.value : 'phone'),
+      builder: (_) => XameTelOutgoingCallScreen(to: full, route: (_country.code == 'NG' && sipRateNow != null) ? routeSel.value : 'phone', callerId: _xtCallerId),
     ));
     if (mounted) _loadCredits();
     return;
@@ -1147,7 +1295,8 @@ class _PhoneScreenState extends State<PhoneScreen>
             ),
             // Keypad
             _KeypadTab(
-              dial: _dial, dialCtrl: _dialCtrl,
+              dial: _dial, dialCtrl: _dialCtrl, optionsBar: _xtOptionsBar(context), // XAMETEL_CALL_OPTIONS_V1
+             
               country:     _country,
               creditsCurr: _creditsCurr,
               credits:     _credits,
@@ -1696,13 +1845,14 @@ class _KeypadTab extends StatelessWidget {
   final void Function(String) onDigit;
   final VoidCallback onBackspace, onPickCountry, onCall, onSms;
   final TextEditingController? dialCtrl; // DIAL_EDIT_V1
+  final Widget? optionsBar; // XAMETEL_CALL_OPTIONS_V1
 
   _KeypadTab({
     required this.dial,         required this.country,
     required this.creditsCurr,  required this.credits,
     required this.rates,        required this.onDigit,
     required this.onBackspace,  required this.onPickCountry,
-    required this.onCall,       required this.onSms, this.dialCtrl,
+    required this.onCall,       required this.onSms, this.dialCtrl, this.optionsBar,
   });
 
   @override
@@ -1745,6 +1895,7 @@ class _KeypadTab extends StatelessWidget {
         ),
         SizedBox(height: 16),
 
+        if (optionsBar != null) ...[optionsBar!, const SizedBox(height: 12)], // XAMETEL_CALL_OPTIONS_V1
         // Number display
         SizedBox(height: 60, child: Center(
           child: dialCtrl != null ? _dialField(context, dialCtrl!) : dial.isEmpty

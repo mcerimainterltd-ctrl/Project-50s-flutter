@@ -10,8 +10,9 @@ import '../../../core/theme/app_theme.dart';
 class XameTelOutgoingCallScreen extends ConsumerStatefulWidget {
   final String to;
   final String route; // XAMETEL_ROUTE_PARAM_V1
+  final String callerId; // XAMETEL_CALL_OPTIONS_V1
 
-  const XameTelOutgoingCallScreen({super.key, required this.to, this.route = 'phone'});
+  const XameTelOutgoingCallScreen({super.key, required this.to, this.route = 'phone', this.callerId = 'general'});
 
   @override
   ConsumerState<XameTelOutgoingCallScreen> createState() =>
@@ -77,7 +78,7 @@ class _XameTelOutgoingCallScreenState
     });
 
     Future<void>(() async {
-      final ok = await service.placeCall(widget.to, route: widget.route);
+      final ok = await service.placeCall(widget.to, route: widget.route, callerId: widget.callerId);
       if (!ok) _fail('Could not start the call');
     });
   }
