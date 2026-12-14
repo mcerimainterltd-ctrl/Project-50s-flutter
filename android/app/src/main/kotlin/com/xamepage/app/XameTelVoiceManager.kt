@@ -65,6 +65,10 @@ object XameTelVoiceManager {
                     result.success(placeCall(accessToken, to))
                 }
 
+                "setSpeaker" -> { // XAMETEL_SPEAKER_V1
+                    result.success(setSpeaker(call.argument<Boolean>("on") == true))
+                }
+
                 "disconnectActiveCall" -> {
                     val callSid = call.argument<String>("callSid")
                     result.success(disconnectActiveCall(callSid))
@@ -303,6 +307,32 @@ object XameTelVoiceManager {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to place XameTel call", e)
             activeCall = null
+            false
+        }
+    }
+
+    // XAMETEL_SPEAKER_V1: route call audio to the loudspeaker or back to the earpiece
+    private fun setSpeaker(on: Boolean): Boolean {
+        val ctx = applicationContext ?: return false
+        return try {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                if (on) {
+                    val dev = am.availableCommunicationDevices.firstOrNull {
+                        it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                    } ?: return false
+                    am.setCommunicationDevice(dev)
+                } else {
+                    am.clearCommunicationDevice()
+                    true
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                am.isSpeakerphoneOn = on
+                true
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to switch XameTel speaker", e)
             false
         }
     }

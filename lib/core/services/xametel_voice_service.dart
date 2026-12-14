@@ -205,8 +205,18 @@ class XameTelVoiceService {
     }
   }
 
+  // XAMETEL_SPEAKER_V1
+  Future<bool> setSpeaker(bool on) async {
+    try {
+      return (await _channel.invokeMethod<bool>('setSpeaker', {'on': on})) == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> disconnectActiveCall(String callSid) async {
-    if (callSid.isEmpty) return false;
+    // XAMETEL_HANGUP_RINGING_V1: an empty callSid (still connecting/ringing) is passed on;
+    // the native side then hangs up the active call instead of doing nothing.
 
     try {
       final result = await _channel.invokeMethod<bool>(
