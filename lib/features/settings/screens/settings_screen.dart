@@ -662,6 +662,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const SizedBox(height: 8),
                     Text('Last heartbeat HTTP response: ' + (diag['lastResponse']?.toString() ?? 'none')),
                     const SizedBox(height: 8),
+                    // EXACTALARM_DIAG_V1
+                    Text('Exact alarms (Alarms & reminders): ' + (diag['exactAlarms'] == true ? 'allowed' : diag['exactAlarms'] == false ? 'BLOCKED' : 'unknown')),
+                    const SizedBox(height: 8),
                     Text('Last call push received: ' + fmt(diag['lastCallPushReceived'])),
                     const SizedBox(height: 8),
                     Text('Last call notify posted: ' + fmt(diag['lastCallNotifyPosted'])),

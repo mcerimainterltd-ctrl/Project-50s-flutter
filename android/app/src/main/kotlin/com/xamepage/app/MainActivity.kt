@@ -45,6 +45,10 @@ class MainActivity : FlutterFragmentActivity() {
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             try { showCallAccessPromptIfNeeded() } catch (e: Exception) { e.printStackTrace() }
         }, 4000L)
+        // EXACTALARM_PROMPT_V1: presence heartbeats need "Alarms & reminders" (off by default on Android 14+)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            try { showExactAlarmPromptIfNeeded() } catch (e: Exception) { e.printStackTrace() }
+        }, 9000L)
     }
 
     private fun showCallAccessPromptIfNeeded() {
@@ -95,6 +99,44 @@ class MainActivity : FlutterFragmentActivity() {
                     prefs.edit().putInt(countKey, 99).apply()
                     openXiaomiCallAccess()
                 }
+            }
+            .setNegativeButton("Later", null)
+            .show()
+    }
+
+    // EXACTALARM_PROMPT_V1: without exact alarms the presence heartbeat can slip past
+    // the server's 7-minute window in Doze, so closed devices look offline.
+    private fun showExactAlarmPromptIfNeeded() {
+        if (isFinishing || isDestroyed) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val act = intent?.action
+        if (act == CallService.ACTION_ANSWER || act == CallService.ACTION_DECLINE ||
+            act == CallService.ACTION_VIEW_INCOMING_CALL) return
+        val am = getSystemService(android.app.AlarmManager::class.java) ?: return
+        if (am.canScheduleExactAlarms()) return
+
+        val prefs = getSharedPreferences("xamepage_prefs", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("call_access_fsi_last", 0L) < 60_000L ||
+            now - prefs.getLong("call_access_xiaomi_last", 0L) < 60_000L) return
+        val count = prefs.getInt("exact_alarm_prompt_count", 0)
+        if (count >= 3) return
+        if (now - prefs.getLong("exact_alarm_prompt_last", 0L) < 12L * 60L * 60L * 1000L) return
+        prefs.edit()
+            .putInt("exact_alarm_prompt_count", count + 1)
+            .putLong("exact_alarm_prompt_last", now)
+            .apply()
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Stay reachable")
+            .setMessage("Allow \"Alarms & reminders\" for XamePage, so your contacts can still find and call you when the app is closed.")
+            .setPositiveButton("Allow") { _, _ ->
+                try {
+                    startActivity(android.content.Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:$packageName")
+                    ))
+                } catch (_: Exception) { openCallAppDetails() }
             }
             .setNegativeButton("Later", null)
             .show()
@@ -218,7 +260,10 @@ class MainActivity : FlutterFragmentActivity() {
                             "lastCallNotifyPosted" to diagPrefs.getLong("diag_last_call_notify_posted", 0L),
                             "tokenStatus" to diagPrefs.getString("diag_token_status", "never"),
                             "tokenDetail" to diagPrefs.getString("diag_token_detail", ""),
-                            "tokenTime" to diagPrefs.getLong("diag_token_time", 0L)
+                            "tokenTime" to diagPrefs.getLong("diag_token_time", 0L),
+                            // EXACTALARM_DIAG_V1
+                            "exactAlarms" to (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                                getSystemService(android.app.AlarmManager::class.java)?.canScheduleExactAlarms() == true)
                         ))
                     }
                     "writeTokenDiagnostic" -> {
