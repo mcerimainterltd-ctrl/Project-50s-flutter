@@ -111,8 +111,13 @@ class XameTelVoiceService {
     required String fcmToken,
   }) async {
     try {
+      // XAMETEL_REGISTER_AUTH_V1: the token route requires the session; without it incoming registration was refused
+      final xtRegToken = await const FlutterSecureStorage().read(key: 'xame:sessionToken');
       final response = await http.get(
         Uri.parse('${AppConstants.serverUrl}/api/pstn/token/$userId'),
+        headers: {
+          if (xtRegToken != null && xtRegToken.isNotEmpty) 'Authorization': 'Bearer $xtRegToken',
+        },
       ).timeout(const Duration(seconds: 15));
 
       if (response.statusCode != 200) return false;
