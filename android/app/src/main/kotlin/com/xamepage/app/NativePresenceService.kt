@@ -28,7 +28,7 @@ class NativePresenceService : Service() {
         private const val DIAG_DESTROYED = "diag_destroyed"
         private const val DIAG_LAST_HEARTBEAT = "diag_last_heartbeat"
         private const val DIAG_LAST_RESPONSE = "diag_last_response"
-        private const val SERVER_URL = "https://project-50s.onrender.com"
+        private const val SERVER_URL = "https://app.xamepage.com" // NATIVE_PRESENCE_HOST_V1: same server; onrender.com is blocked on some networks
         private const val REFRESH_MS = 3 * 60 * 1000L
 
         fun start(context: android.content.Context, token: String) {
