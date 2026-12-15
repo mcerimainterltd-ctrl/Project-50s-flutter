@@ -178,6 +178,11 @@ object XameTelVoiceManager {
                             .apply()
 
                         publishEvent(event)
+                        // XAMETEL_RING_V1: ring, wake the screen and show on the lock screen like XamePage calls
+                        try {
+                            val shown = (callInvite.from ?: "XameTel call").removePrefix("client:")
+                            CallService.start(context, shown, "voice", "xametel:" + callInvite.callSid)
+                        } catch (e: Exception) { Log.e(TAG, "XameTel ring failed", e) }
                     }
 
                     override fun onCancelledCallInvite(
@@ -194,6 +199,7 @@ object XameTelVoiceManager {
                             TAG,
                             "XameTel CallInvite cancelled: $callSid"
                         )
+                        try { CallService.stop(context) } catch (_: Exception) {} // XAMETEL_RING_V1: caller hung up, stop ringing
 
                         publishEvent(
                             mapOf<String, Any?>(
@@ -336,6 +342,15 @@ object XameTelVoiceManager {
             false
         }
     }
+
+    // XAMETEL_RING_V1: notification actions for XameTel calls
+    fun reshowIncoming(callSid: String) {
+        val inv = pendingInvite ?: return
+        if (inv.callSid != callSid) return
+        publishEvent(mapOf<String, Any?>("event" to "incoming_call", "callSid" to inv.callSid, "from" to inv.from, "to" to inv.to))
+    }
+
+    fun declineFromNotification(callSid: String): Boolean = rejectIncomingCall(callSid)
 
     fun getPendingInvite(): CallInvite? = pendingInvite
 

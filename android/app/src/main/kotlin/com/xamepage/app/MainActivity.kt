@@ -478,6 +478,22 @@ class MainActivity : FlutterFragmentActivity() {
             intent?.action == CallService.ACTION_VIEW_INCOMING_CALL) {
             CallService.upgradeToMicrophone(this)
         }
+        // XAMETEL_RING_V1: XameTel calls go to the XameTel screen and Twilio, not the messenger call flow
+        val xtCid = intent?.getStringExtra("caller_id") ?: ""
+        if (xtCid.startsWith("xametel:")) {
+            val xtSid = xtCid.removePrefix("xametel:")
+            when (intent?.action) {
+                CallService.ACTION_DECLINE -> {
+                    CallService.stop(this)
+                    (getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager).cancel(CallService.NOTIF_ID + 1)
+                    XameTelVoiceManager.declineFromNotification(xtSid)
+                }
+                CallService.ACTION_ANSWER, CallService.ACTION_VIEW_INCOMING_CALL -> {
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ XameTelVoiceManager.reshowIncoming(xtSid) }, 1200L)
+                }
+            }
+            return
+        }
         val engine = flutterEngine ?: return
         when (intent?.action) {
             CallService.ACTION_ANSWER -> {

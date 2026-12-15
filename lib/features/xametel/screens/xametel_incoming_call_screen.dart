@@ -1,10 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // XAMETEL_RING_V1
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/xametel_voice_service.dart';
 import '../../../core/theme/app_theme.dart';
+
+// XAMETEL_RING_V1: stop the CallService ringtone and lock-screen alert
+void _xtStopRinging() {
+  try { const MethodChannel('com.xamepage.app/call').invokeMethod('stopCallService'); } catch (_) {}
+}
 
 class XameTelIncomingCallScreen extends ConsumerStatefulWidget {
   final XameTelEvent event;
@@ -62,6 +68,7 @@ class _XameTelIncomingCallScreenState
     final ok = await ref
         .read(xameTelVoiceServiceProvider)
         .acceptIncomingCall(widget.event.callSid);
+    _xtStopRinging(); // XAMETEL_RING_V1
 
     if (!mounted || _closed) return;
 
@@ -78,6 +85,7 @@ class _XameTelIncomingCallScreenState
     final ok = await ref
         .read(xameTelVoiceServiceProvider)
         .rejectIncomingCall(widget.event.callSid);
+    _xtStopRinging(); // XAMETEL_RING_V1
 
     if (mounted) {
       if (ok) {
