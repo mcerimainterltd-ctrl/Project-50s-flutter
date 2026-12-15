@@ -821,6 +821,31 @@ class _PhoneScreenState extends State<PhoneScreen>
         c.dial.isNotEmpty && number.startsWith(c.dial)
       ).toList();
       matched.sort((a, b) => b.dial.length.compareTo(a.dial.length));
+      // XAMETEL_NANP_V1: +1 is shared by the US, Canada and the Caribbean; the area code decides the country (default US)
+      if (number.startsWith('+1') && matched.length > 1) {
+        final digits = number.replaceAll(RegExp(r'[^0-9]'), '');
+        if (digits.length >= 4) {
+          final area = digits.substring(1, 4);
+          const nanp = <String, String>{
+            '242': 'BS', '246': 'BB', '264': 'AI', '268': 'AG', '284': 'VG', '340': 'VI', '345': 'KY', '441': 'BM',
+            '473': 'GD', '649': 'TC', '658': 'JM', '664': 'MS', '670': 'MP', '671': 'GU', '684': 'AS', '721': 'SX',
+            '758': 'LC', '767': 'DM', '784': 'VC', '787': 'PR', '809': 'DO', '829': 'DO', '849': 'DO', '868': 'TT',
+            '869': 'KN', '876': 'JM', '939': 'PR',
+            '204': 'CA', '226': 'CA', '236': 'CA', '249': 'CA', '250': 'CA', '257': 'CA', '263': 'CA', '289': 'CA',
+            '306': 'CA', '343': 'CA', '354': 'CA', '365': 'CA', '367': 'CA', '368': 'CA', '382': 'CA', '387': 'CA',
+            '403': 'CA', '416': 'CA', '418': 'CA', '428': 'CA', '431': 'CA', '437': 'CA', '438': 'CA', '450': 'CA',
+            '460': 'CA', '468': 'CA', '474': 'CA', '506': 'CA', '514': 'CA', '519': 'CA', '548': 'CA', '579': 'CA',
+            '581': 'CA', '584': 'CA', '587': 'CA', '604': 'CA', '613': 'CA', '639': 'CA', '647': 'CA', '672': 'CA',
+            '683': 'CA', '705': 'CA', '709': 'CA', '742': 'CA', '753': 'CA', '778': 'CA', '780': 'CA', '782': 'CA',
+            '807': 'CA', '819': 'CA', '825': 'CA', '867': 'CA', '873': 'CA', '879': 'CA', '902': 'CA', '905': 'CA',
+          };
+          final want = nanp[area] ?? 'US';
+          final pick = matched.firstWhere((c) => c.code == want,
+              orElse: () => matched.firstWhere((c) => c.code == 'US', orElse: () => matched.first));
+          matched.remove(pick);
+          matched.insert(0, pick);
+        }
+      }
       if (matched.isNotEmpty && mounted) {
         setState(() => _country = matched.first);
         _country = matched.first;
