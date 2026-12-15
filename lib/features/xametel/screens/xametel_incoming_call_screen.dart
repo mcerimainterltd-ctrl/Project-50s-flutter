@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; // XAMETEL_RING_V1
+import '../../../core/services/audio_service.dart'; // XAMETEL_RINGTONE_V1
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/xametel_voice_service.dart';
@@ -32,10 +33,21 @@ class _XameTelIncomingCallScreenState
   bool _busy = false;
   bool _connected = false;
   bool _closed = false;
+  // XAMETEL_RINGTONE_V1: CallService is silent by design, so this screen plays the XamePage ringtone
+  final AudioService _ring = AudioService();
+  bool _ringing = false;
+
+  void _stopRing() {
+    if (!_ringing) return;
+    _ringing = false;
+    _ring.stopRingtone();
+  }
 
   @override
   void initState() {
     super.initState();
+    _ring.playRingtone(); // XAMETEL_RINGTONE_V1
+    _ringing = true;
 
     final service = ref.read(xameTelVoiceServiceProvider);
 
@@ -44,6 +56,7 @@ class _XameTelIncomingCallScreenState
 
       switch (event.event) {
         case 'call_connected':
+          _stopRing(); // XAMETEL_RINGTONE_V1
           setState(() {
             _busy = false;
             _connected = true;
@@ -62,6 +75,7 @@ class _XameTelIncomingCallScreenState
 
   Future<void> _accept() async {
     if (_busy || _connected || _closed) return;
+    _stopRing(); // XAMETEL_RINGTONE_V1: silence before the call audio starts
 
     setState(() => _busy = true);
 
@@ -107,6 +121,7 @@ class _XameTelIncomingCallScreenState
   }
 
   void _close() {
+    _stopRing(); // XAMETEL_RINGTONE_V1
     if (_closed || !mounted) return;
     _closed = true;
     Navigator.of(context).pop();
@@ -114,6 +129,8 @@ class _XameTelIncomingCallScreenState
 
   @override
   void dispose() {
+    _stopRing(); // XAMETEL_RINGTONE_V1
+    _ring.dispose();
     _eventSub?.cancel();
     super.dispose();
   }
