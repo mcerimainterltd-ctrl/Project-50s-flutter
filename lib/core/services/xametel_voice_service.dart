@@ -28,11 +28,14 @@ class XameTelEvent {
   final String? from;
   final String? to;
 
+  final bool autoAnswer; // XAMETEL_ANSWER_NOTIF_V1: Answer tapped on the notification
+
   const XameTelEvent({
     required this.event,
     required this.callSid,
     this.from,
     this.to,
+    this.autoAnswer = false,
   });
 
   factory XameTelEvent.fromMap(Map<dynamic, dynamic> map) {
@@ -41,6 +44,7 @@ class XameTelEvent {
       callSid: map['callSid'] as String? ?? '',
       from: map['from'] as String?,
       to: map['to'] as String?,
+      autoAnswer: map['autoAnswer'] == true,
     );
   }
 }

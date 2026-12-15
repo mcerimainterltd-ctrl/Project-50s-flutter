@@ -488,8 +488,11 @@ class MainActivity : FlutterFragmentActivity() {
                     (getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager).cancel(CallService.NOTIF_ID + 1)
                     XameTelVoiceManager.declineFromNotification(xtSid)
                 }
-                CallService.ACTION_ANSWER, CallService.ACTION_VIEW_INCOMING_CALL -> {
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ XameTelVoiceManager.reshowIncoming(xtSid) }, 1200L)
+                CallService.ACTION_ANSWER -> { // XAMETEL_ANSWER_NOTIF_V1: Answer accepts straight away
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ XameTelVoiceManager.reshowIncoming(xtSid, true) }, 1200L)
+                }
+                CallService.ACTION_VIEW_INCOMING_CALL -> {
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ XameTelVoiceManager.reshowIncoming(xtSid, false) }, 1200L)
                 }
             }
             return

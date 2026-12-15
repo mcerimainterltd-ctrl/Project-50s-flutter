@@ -855,11 +855,22 @@ class _PhoneScreenState extends State<PhoneScreen>
     // Get rate for this country from already-loaded _rates map
     if (_rates[_country.code] == null) { _snack('Calls to ${_country.name} are not available yet'); return; }
     final rateData   = _rates[_country.code] ?? _rates['default'];
-    final rate       = ((rateData is Map ? rateData['rate'] : rateData) ?? 20).toDouble();
+    var rate       = ((rateData is Map ? rateData['rate'] : rateData) ?? 20).toDouble();
+    // XAMETEL_ONNET_UI_V1: a number owned by another XameTel user is called app to app at the on-net rate
+    bool xtOnnet = false;
+    try {
+      final xr = await http.get(Uri.parse('${widget.serverUrl}/api/xametel/onnet').replace(queryParameters: {'to': full}),
+          headers: await _xmAuthHeaders()).timeout(const Duration(seconds: 5));
+      final xd = jsonDecode(xr.body);
+      if (xd is Map && xd['onnet'] == true && xd['rate'] is num) {
+        xtOnnet = true;
+        rate = (xd['rate'] as num).toDouble();
+      }
+    } catch (_) {}
     final currency   = _country.currency;
     final fxRate     = _fxRates[currency] ?? 1.0;
     final rateLocal  = (rate * fxRate).toStringAsFixed(2);
-    final rateDisplay = '$currency $rateLocal';
+    final rateDisplay = '$_creditsCurr ${rate.toStringAsFixed(2)}'; // XAMETEL_RATE_NGN_V1: shown in the balance currency, as charged
 
     // Show confirmation sheet before calling
     if (!mounted) return;
@@ -874,19 +885,20 @@ class _PhoneScreenState extends State<PhoneScreen>
     }); // XAMETEL_ROUTE_UI_V1: Phone number / SIP choice for this call
     // XAMETEL_SIP_PRICE_UI_V1: price shown and checked follows the selected route
     final double? sipRateNow = (_country.code == 'NG' && _sipRates['NG'] is num) ? (_sipRates['NG'] as num).toDouble() : null;
-    double xtEff() => (sipRateNow != null && routeSel.value == 'sip') ? sipRateNow : rate;
+    double xtEff() => (!xtOnnet && sipRateNow != null && routeSel.value == 'sip') ? sipRateNow : rate; // XAMETEL_ONNET_UI_V1
     // XAMETEL_SIP_BLOCK_UI_V1: SIP is refused by the server for blocked prefixes, so warn and disable Call Now
     bool xtBlocked() {
-      if (!(sipRateNow != null && routeSel.value == 'sip')) return false;
+      if (xtOnnet || !(sipRateNow != null && routeSel.value == 'sip')) return false; // XAMETEL_ONNET_UI_V1
       final digits = full.replaceAll('+', '');
       return _sipBlock.split(',').map((x) => x.trim().replaceAll('+', '')).where((x) => x.isNotEmpty).any((p) => digits.startsWith(p));
     }
     // XAMETEL_CALL_OPTIONS_V1: one-line summary of the choices made in the Call options bar
     String xtSummary() {
-      final uk = _country.code == 'NG' && sipRateNow != null && routeSel.value == 'sip';
+      final uk = !xtOnnet && _country.code == 'NG' && sipRateNow != null && routeSel.value == 'sip';
+      if (xtOnnet) return 'XameTel to XameTel · ${_xtCallerId == 'personal' ? 'Personal' : 'General'}'; // XAMETEL_ONNET_UI_V1
       return '${uk ? 'UK' : 'US'} · ${uk ? 'SIP' : 'Phone'} · ${_xtCallerId == 'personal' ? 'Personal' : 'General'}';
     }
-    String xtRateText() => (sipRateNow != null && routeSel.value == 'sip') ? '$currency ${(sipRateNow * fxRate).toStringAsFixed(2)}' : rateDisplay;
+    String xtRateText() => (!xtOnnet && sipRateNow != null && routeSel.value == 'sip') ? '$_creditsCurr ${sipRateNow.toStringAsFixed(2)}' : rateDisplay; // XAMETEL_RATE_NGN_V1
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: XameColors.darkSurface,

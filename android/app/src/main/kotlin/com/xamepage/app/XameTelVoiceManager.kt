@@ -344,10 +344,10 @@ object XameTelVoiceManager {
     }
 
     // XAMETEL_RING_V1: notification actions for XameTel calls
-    fun reshowIncoming(callSid: String) {
+    fun reshowIncoming(callSid: String, autoAnswer: Boolean = false) { // XAMETEL_ANSWER_NOTIF_V1
         val inv = pendingInvite ?: return
         if (inv.callSid != callSid) return
-        publishEvent(mapOf<String, Any?>("event" to "incoming_call", "callSid" to inv.callSid, "from" to inv.from, "to" to inv.to))
+        publishEvent(mapOf<String, Any?>("event" to "incoming_call", "callSid" to inv.callSid, "from" to inv.from, "to" to inv.to, "autoAnswer" to autoAnswer))
     }
 
     fun declineFromNotification(callSid: String): Boolean = rejectIncomingCall(callSid)

@@ -48,6 +48,7 @@ class _XameTelIncomingCallScreenState
     super.initState();
     _ring.playRingtone(); // XAMETEL_RINGTONE_V1
     _ringing = true;
+    if (widget.event.autoAnswer) WidgetsBinding.instance.addPostFrameCallback((_) => _accept()); // XAMETEL_ANSWER_NOTIF_V1
 
     final service = ref.read(xameTelVoiceServiceProvider);
 
@@ -55,6 +56,9 @@ class _XameTelIncomingCallScreenState
       if (!mounted || event.callSid != widget.event.callSid) return;
 
       switch (event.event) {
+        case 'incoming_call':
+          if (event.autoAnswer) _accept(); // XAMETEL_ANSWER_NOTIF_V1: Answer tapped while this screen is open
+          break;
         case 'call_connected':
           _stopRing(); // XAMETEL_RINGTONE_V1
           setState(() {
