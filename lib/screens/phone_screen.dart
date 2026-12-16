@@ -393,6 +393,13 @@ class _PhoneScreenState extends State<PhoneScreen>
   bool get _xtUkAvailable => _sipRates['NG'] is num;
   List _xtOwned() => (((_xtCfg['personal'] as Map?) ?? const {})['owns'] as List?) ?? const [];
   bool get _xtOwnsLine => _xtOwned().any((l) => l is Map && l['status'] == 'owned');
+  // XAMETEL_ROUTE_CFG_V1: route labels, hints and note come from /api/xametel/config (fallback: today's US / UK)
+  Map _xtRouteCfg() => ((_xtCfg['route'] as Map?) ?? const {});
+  Map? _xtRouteChoice(String v) { final list = (_xtRouteCfg()['choices'] as List?) ?? const []; for (final c in list) { if (c is Map && c['value'] == v) return c; } return null; }
+  String _xtRouteLabel(String v, String fallback) => (_xtRouteChoice(v)?['label'] ?? fallback).toString();
+  String? _xtRouteHint(String v, String? fallback) { final h = _xtRouteChoice(v)?['hint']; return h == null ? fallback : (h.toString().isEmpty ? null : h.toString()); }
+  String _xtRouteNote(String v) => (_xtRouteChoice(v)?['note'] ?? '').toString();
+  bool get _xtShowType => _xtRouteCfg()['showType'] != false;
   String _xtMsg(String key, String fallback) => ((((_xtCfg['messages'] as Map?) ?? const {})[key]) ?? fallback).toString();
   Map? _xtCidChoice(String v) {
     final list = (((_xtCfg['callerId'] as Map?) ?? const {})['choices'] as List?) ?? const [];
@@ -458,7 +465,7 @@ class _PhoneScreenState extends State<PhoneScreen>
     final personal = _xtCidChoice('personal');
     final personalAvail = personal?['available'] == true;
     final isUk = _xtRoute == 'sip';
-    final summary = '${isUk ? 'UK' : 'US'} · ${isUk ? 'SIP' : 'Phone'} · ${_xtCallerId == 'personal' ? 'Personal' : 'General'}';
+    final summary = '${_xtRouteLabel(isUk ? 'sip' : 'phone', isUk ? 'UK' : 'US')}${_xtShowType ? ' · ${isUk ? 'SIP' : 'Phone'}' : ''} · ${_xtCallerId == 'personal' ? 'Personal' : 'General'}'; // XAMETEL_ROUTE_CFG_V1
     Widget seg(String label, bool selected, VoidCallback? onTap, {String? hint}) {
       final enabled = onTap != null;
       return Expanded(child: GestureDetector(
@@ -507,12 +514,12 @@ class _PhoneScreenState extends State<PhoneScreen>
           ]),
         ),
         if (_xtOptsOpen) ...[
-          row('Provider', [
-            seg('US', !isUk, () => _xtSetRoute('phone')),
+          row((_xtRouteCfg()['title'] ?? 'Provider').toString(), [ // XAMETEL_ROUTE_CFG_V1
+            seg(_xtRouteLabel('phone', 'US'), !isUk, () => _xtSetRoute('phone'), hint: _xtRouteHint('phone', null)),
             const SizedBox(width: 6),
-            seg('UK', isUk, _xtUkAvailable ? () => _xtSetRoute('sip') : null, hint: _xtUkAvailable ? 'Nigeria only' : 'Unavailable'),
+            seg(_xtRouteLabel('sip', 'UK'), isUk, _xtUkAvailable ? () => _xtSetRoute('sip') : null, hint: _xtUkAvailable ? _xtRouteHint('sip', 'Nigeria only') : 'Unavailable'),
           ]),
-          row('Type', [
+          if (_xtShowType) row('Type', [
             seg('Phn', !isUk, isUk ? null : () {}, hint: isUk ? 'Soon' : null),
             const SizedBox(width: 6),
             seg('SIP', isUk, isUk ? () {} : null, hint: isUk ? null : 'Soon'),
@@ -896,7 +903,8 @@ class _PhoneScreenState extends State<PhoneScreen>
     String xtSummary() {
       final uk = !xtOnnet && _country.code == 'NG' && sipRateNow != null && routeSel.value == 'sip';
       if (xtOnnet) return 'XameTel to XameTel · ${_xtCallerId == 'personal' ? 'Personal' : 'General'}'; // XAMETEL_ONNET_UI_V1
-      return '${uk ? 'UK' : 'US'} · ${uk ? 'SIP' : 'Phone'} · ${_xtCallerId == 'personal' ? 'Personal' : 'General'}';
+      final xtRl = _xtRouteLabel(uk ? 'sip' : 'phone', uk ? 'UK' : 'US'); final xtNote = _xtRouteNote(uk ? 'sip' : 'phone'); // XAMETEL_ROUTE_CFG_V1
+      return '$xtRl${_xtShowType ? ' · ${uk ? 'SIP' : 'Phone'}' : ''} · ${_xtCallerId == 'personal' ? 'Personal' : 'General'}${xtNote.isNotEmpty ? '\n$xtNote' : ''}';
     }
     String xtRateText() => (!xtOnnet && sipRateNow != null && routeSel.value == 'sip') ? '$_creditsCurr ${sipRateNow.toStringAsFixed(2)}' : rateDisplay; // XAMETEL_RATE_NGN_V1
     final confirmed = await showModalBottomSheet<bool>(
