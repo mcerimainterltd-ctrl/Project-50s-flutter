@@ -907,6 +907,8 @@ class _PhoneScreenState extends State<PhoneScreen>
       return '$xtRl${_xtShowType ? ' · ${uk ? 'SIP' : 'Phone'}' : ''} · ${_xtCallerId == 'personal' ? 'Personal' : 'General'}${xtNote.isNotEmpty ? '\n$xtNote' : ''}';
     }
     String xtRateText() => (!xtOnnet && sipRateNow != null && routeSel.value == 'sip') ? '$_creditsCurr ${sipRateNow.toStringAsFixed(2)}' : rateDisplay; // XAMETEL_RATE_NGN_V1
+    final xtPickOpen = ValueNotifier<bool>(false); // XAMETEL_SHEET_CHANGE_V1: choose route and caller ID inside this sheet
+    final xtCidTick = ValueNotifier<int>(0);
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: XameColors.darkSurface,
@@ -943,19 +945,53 @@ class _PhoneScreenState extends State<PhoneScreen>
             child: Row(children: [
               const Icon(Icons.tune_rounded, size: 16, color: Colors.white54),
               const SizedBox(width: 8),
-              Expanded(child: Text(xtSummary(), style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600))),
+              Expanded(child: ValueListenableBuilder<int>(valueListenable: xtCidTick, builder: (_a, _b, _c2) => Text(xtSummary(), style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600)))),
               GestureDetector(
-                onTap: () {
-                  Navigator.pop(_, false);
-                  if (mounted) setState(() => _xtOptsOpen = true);
-                  const FlutterSecureStorage().write(key: 'xame:callOptsOpen', value: '1');
-                },
-                child: Text('Change', style: TextStyle(color: XameColors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
+                onTap: () => xtPickOpen.value = !xtPickOpen.value, // XAMETEL_SHEET_CHANGE_V1
+                child: ValueListenableBuilder<bool>(valueListenable: xtPickOpen, builder: (_a, open, _c2) => Text(open ? 'Done' : 'Change', style: TextStyle(color: XameColors.accent, fontSize: 13, fontWeight: FontWeight.w700))),
               ),
             ]),
           ),
           const SizedBox(height: 12),
 
+// XAMETEL_SHEET_CHANGE_V1: inline chooser for route and caller ID
+          ValueListenableBuilder<bool>(valueListenable: xtPickOpen, builder: (_p, open, _w) => !open ? const SizedBox.shrink() : ValueListenableBuilder<int>(valueListenable: xtCidTick, builder: (_q, _t, _w2) {
+            Widget chip(String label, bool sel, VoidCallback? onTap, {String? hint}) => Expanded(child: GestureDetector(
+              behavior: HitTestBehavior.opaque, onTap: onTap,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                decoration: BoxDecoration(
+                  color: sel ? XameColors.accent.withValues(alpha: 0.18) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: sel ? XameColors.accent : Colors.white24)),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(label, style: TextStyle(color: onTap == null ? Colors.white30 : (sel ? XameColors.accent : Colors.white), fontWeight: FontWeight.w700, fontSize: 13)),
+                  if (hint != null) Text(hint, style: const TextStyle(color: Colors.white54, fontSize: 9)),
+                ]),
+              ),
+            ));
+            final isSip = routeSel.value == 'sip';
+            final pers = _xtCallerId == 'personal';
+            return Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (!xtOnnet) ...[
+                Text((_xtRouteCfg()['title'] ?? 'Provider').toString(), style: const TextStyle(color: Colors.white54, fontSize: 11, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Row(children: [
+                  chip(_xtRouteLabel('phone', 'US'), !isSip, () { routeSel.value = 'phone'; _xtSetRoute('phone'); xtCidTick.value++; }, hint: _xtRouteHint('phone', null)),
+                  const SizedBox(width: 6),
+                  chip(_xtRouteLabel('sip', 'UK'), isSip, sipRateNow != null ? () { routeSel.value = 'sip'; _xtSetRoute('sip'); xtCidTick.value++; } : null, hint: sipRateNow != null ? _xtRouteHint('sip', 'Nigeria only') : 'Unavailable'),
+                ]),
+                const SizedBox(height: 10),
+              ],
+              const Text('Caller ID', style: TextStyle(color: Colors.white54, fontSize: 11, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              Row(children: [
+                chip((_xtCidChoice('general')?['label'] ?? 'General').toString(), !pers, () async { await _xtSetCallerId('general'); xtCidTick.value++; }),
+                const SizedBox(width: 6),
+                chip((_xtCidChoice('personal')?['label'] ?? 'Personal').toString(), pers, () async { await _xtSetCallerId('personal'); xtCidTick.value++; }),
+              ]),
+            ]));
+          })),
 // Rate and balance
           Row(children: [
             Expanded(child: Container(
