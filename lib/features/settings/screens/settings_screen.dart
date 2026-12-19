@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/config/constants.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // PROMO_OPTOUT_V1
 import '../../../core/services/app_lock_service.dart';
 import '../../../core/services/settings_lock_service.dart';
 import 'settings_lock_screen.dart';
@@ -59,6 +60,7 @@ class SettingsData {
   final bool   reducedMotion;
   final bool   highContrast;
   final bool   stealthMode;
+  final bool   promoSms;
 
   const SettingsData({
     this.lastSeen        = 'contacts',
@@ -82,6 +84,7 @@ class SettingsData {
     this.reducedMotion   = false,
     this.highContrast    = false,
     this.stealthMode     = false,
+    this.promoSms        = true,
     this.alertSound      = true,
     this.autoLocate      = true,
   });
@@ -96,7 +99,7 @@ class SettingsData {
     bool? noiseSuppression, bool? echoCancellation,
     String? fontSize, String? bubbleStyle,
     bool? reducedMotion, bool? highContrast,
-    bool? stealthMode, bool? autoLocate, bool? alertSound,
+    bool? stealthMode, bool? autoLocate, bool? alertSound, bool? promoSms,
   }) => SettingsData(
     lastSeen:         lastSeen         ?? this.lastSeen,
     profilePhoto:     profilePhoto     ?? this.profilePhoto,
@@ -119,6 +122,7 @@ class SettingsData {
     reducedMotion:    reducedMotion    ?? this.reducedMotion,
     highContrast:     highContrast     ?? this.highContrast,
     stealthMode:      stealthMode      ?? this.stealthMode,
+    promoSms:         promoSms         ?? this.promoSms,
     autoLocate:       autoLocate       ?? this.autoLocate,
     alertSound:       alertSound       ?? this.alertSound,
   );
@@ -134,6 +138,7 @@ class SettingsData {
     'fontSize': fontSize, 'bubbleStyle': bubbleStyle,
     'reducedMotion': reducedMotion, 'highContrast': highContrast,
     'stealthMode': stealthMode,
+    'promoSms': promoSms,
     'autoLocate':  autoLocate,
     'alertSound':  alertSound,
   };
@@ -161,6 +166,7 @@ class SettingsData {
     reducedMotion:    m['reducedMotion']    ?? false,
     highContrast:     m['highContrast']     ?? false,
     stealthMode:      m['stealthMode']      ?? false,
+    promoSms:         m['promoSms']         ?? true,
     autoLocate:       m['autoLocate']       ?? true,
   );
 }
@@ -199,6 +205,18 @@ class SettingsNotifier extends StateNotifier<SettingsData> {
       );
     } catch (e) {
       debugPrint('syncStealthMode error: $e');
+    }
+  }
+
+  // PROMO_OPTOUT_V1: saved on the logged-in account (session token), so nobody can change it for someone else
+  Future<void> syncPromoSms(bool value) async {
+    try {
+      final tok = await const FlutterSecureStorage().read(key: 'xame:sessionToken');
+      await Dio().post('${AppConstants.serverUrl}/api/settings',
+        data: {'key': 'promoSms', 'value': value},
+        options: Options(headers: {if (tok != null && tok.isNotEmpty) 'Authorization': 'Bearer $tok'}));
+    } catch (e) {
+      debugPrint('syncPromoSms error: $e');
     }
   }
 
@@ -337,6 +355,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
           // ── Notifications ───────────────────────────────────────────────────
           _Section(theme: theme, title: 'Notifications', children: [
+            _SectionSubtitle(theme: theme, text: 'Updates'), // PROMO_OPTOUT_V1
+            _ToggleTile(
+              theme:     theme,
+              icon:      Icons.campaign_outlined,
+              title:     'Promotional messages',
+              subtitle:  'SMS about XamePage and XamePay news and offers',
+              value:     settings.promoSms,
+              onChanged: (v) async {
+                save(settings.copyWith(promoSms: v));
+                await ref.read(settingsProvider.notifier).syncPromoSms(v);
+              },
+            ),
             _SectionSubtitle(theme: theme, text: 'Messages'),
             _ToggleTile(
               theme:     theme,
