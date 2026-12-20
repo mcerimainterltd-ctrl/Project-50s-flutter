@@ -952,6 +952,9 @@ class _ExtraSecuritySheetState extends ConsumerState<_ExtraSecuritySheet> {
         _enabled       = es['enabled']  ?? false;
         _emailCtrl.text = es['email']   ?? '';
         _phoneCtrl.text = es['phone']   ?? '';
+        _phoneVerified = res.data['phoneVerified'] == true; // PHONE_CLAIM_V2
+        _verifiedPhoneText = _phoneVerified ? _phoneCtrl.text.trim() : '';
+        if (!_listening) { _listening = true; _phoneCtrl.addListener(() { if (mounted) setState(() {}); }); }
         _loaded        = true;
       });
     } catch (_) { setState(() => _loaded = true); }
@@ -987,8 +990,12 @@ class _ExtraSecuritySheetState extends ConsumerState<_ExtraSecuritySheet> {
   final _otpCtrl = TextEditingController();
   bool _codeSent = false;
   bool _verifying = false;
+  bool _phoneVerified = false; // PHONE_CLAIM_V2
+  String _verifiedPhoneText = '';
+  String _vMsg = '';
+  bool _listening = false;
 
-  void _snack(String m) { if (!mounted) return; ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m))); }
+  void _snack(String m) { if (!mounted) return; setState(() => _vMsg = m); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m))); }
   String _errMsg(Object e, String fallback) => (e is DioException && e.response?.data is Map) ? ((e.response!.data as Map)['message'] ?? fallback).toString() : fallback;
 
   Future<void> _sendCode() async {
@@ -1011,7 +1018,7 @@ class _ExtraSecuritySheetState extends ConsumerState<_ExtraSecuritySheet> {
       final v = await widget.dio.post('/api/auth/verify-otp', data: {'phone': p, 'otp': c});
       if (v.data['success'] != true) { _snack((v.data['message'] ?? 'Invalid code.').toString()); return; }
       final k = await widget.dio.post('/api/account/claim-verified-phone', options: await _extraSecOpts(), data: {'phone': p});
-      if (k.data['success'] == true) { setState(() { _codeSent = false; _otpCtrl.clear(); }); _snack('Phone number verified ✓'); }
+      if (k.data['success'] == true) { setState(() { _codeSent = false; _otpCtrl.clear(); _phoneVerified = true; _verifiedPhoneText = p; }); _snack('Phone number verified ✓'); }
       else { _snack((k.data['message'] ?? 'Could not save the number.').toString()); }
     } catch (e) { _snack(_errMsg(e, 'Verification failed.')); }
     finally { if (mounted) setState(() => _verifying = false); }
@@ -1093,7 +1100,9 @@ class _ExtraSecuritySheetState extends ConsumerState<_ExtraSecuritySheet> {
             _field(_phoneCtrl, '+2348012345678', TextInputType.phone),
             // PHONE_CLAIM_V1: verify by SMS code
             SizedBox(height: 8),
-            if (!_codeSent)
+            if (!_codeSent && _phoneVerified && _phoneCtrl.text.trim() == _verifiedPhoneText)
+              Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [Icon(Icons.verified, size: 18, color: context.xAccent), SizedBox(width: 6), Text('Verified', style: TextStyle(color: context.xAccent, fontWeight: FontWeight.w700))]))
+            else if (!_codeSent)
               Align(alignment: Alignment.centerLeft, child: TextButton.icon(
                 onPressed: _verifying ? null : _sendCode,
                 icon: Icon(Icons.verified_outlined, size: 18, color: context.xAccent),
@@ -1111,6 +1120,7 @@ class _ExtraSecuritySheetState extends ConsumerState<_ExtraSecuritySheet> {
                     child: Text(_verifying ? 'Checking…' : 'Confirm code')),
               ]),
             ],
+            if (_vMsg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_vMsg, style: TextStyle(color: context.xText.withValues(alpha: 0.7), fontSize: 12))), // PHONE_CLAIM_V2
 
             SizedBox(height: 24),
 
