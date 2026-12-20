@@ -983,8 +983,42 @@ class _ExtraSecuritySheetState extends ConsumerState<_ExtraSecuritySheet> {
     }
   }
 
+  // PHONE_CLAIM_V1: verify the phone number by SMS code and save it as the account's verified phone
+  final _otpCtrl = TextEditingController();
+  bool _codeSent = false;
+  bool _verifying = false;
+
+  void _snack(String m) { if (!mounted) return; ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m))); }
+  String _errMsg(Object e, String fallback) => (e is DioException && e.response?.data is Map) ? ((e.response!.data as Map)['message'] ?? fallback).toString() : fallback;
+
+  Future<void> _sendCode() async {
+    final p = _phoneCtrl.text.trim();
+    if (!p.startsWith('+') || p.length < 9) { _snack('Enter your number with country code, e.g. +2348012345678'); return; }
+    setState(() => _verifying = true);
+    try {
+      final r = await widget.dio.post('/api/auth/send-otp', data: {'phone': p});
+      if (r.data['success'] == true) { setState(() => _codeSent = true); _snack('Code sent by SMS to $p'); }
+      else { _snack((r.data['message'] ?? 'Could not send the code.').toString()); }
+    } catch (e) { _snack(_errMsg(e, 'Could not send the code.')); }
+    finally { if (mounted) setState(() => _verifying = false); }
+  }
+
+  Future<void> _confirmCode() async {
+    final p = _phoneCtrl.text.trim(); final c = _otpCtrl.text.trim();
+    if (c.length < 4) { _snack('Enter the code from the SMS'); return; }
+    setState(() => _verifying = true);
+    try {
+      final v = await widget.dio.post('/api/auth/verify-otp', data: {'phone': p, 'otp': c});
+      if (v.data['success'] != true) { _snack((v.data['message'] ?? 'Invalid code.').toString()); return; }
+      final k = await widget.dio.post('/api/account/claim-verified-phone', options: await _extraSecOpts(), data: {'phone': p});
+      if (k.data['success'] == true) { setState(() { _codeSent = false; _otpCtrl.clear(); }); _snack('Phone number verified ✓'); }
+      else { _snack((k.data['message'] ?? 'Could not save the number.').toString()); }
+    } catch (e) { _snack(_errMsg(e, 'Verification failed.')); }
+    finally { if (mounted) setState(() => _verifying = false); }
+  }
+
   @override
-  void dispose() { _emailCtrl.dispose(); _phoneCtrl.dispose(); super.dispose(); }
+  void dispose() { _emailCtrl.dispose(); _phoneCtrl.dispose(); _otpCtrl.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -1057,6 +1091,26 @@ class _ExtraSecuritySheetState extends ConsumerState<_ExtraSecuritySheet> {
                   fontWeight: FontWeight.w600)),
             SizedBox(height: 8),
             _field(_phoneCtrl, '+2348012345678', TextInputType.phone),
+            // PHONE_CLAIM_V1: verify by SMS code
+            SizedBox(height: 8),
+            if (!_codeSent)
+              Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                onPressed: _verifying ? null : _sendCode,
+                icon: Icon(Icons.verified_outlined, size: 18, color: context.xAccent),
+                label: Text(_verifying ? 'Sending code…' : 'Verify this number by SMS',
+                    style: TextStyle(color: context.xAccent, fontWeight: FontWeight.w700)))),
+            if (_codeSent) ...[
+              _field(_otpCtrl, '6-digit code from SMS', TextInputType.number),
+              SizedBox(height: 8),
+              Row(children: [
+                TextButton(onPressed: _verifying ? null : _sendCode,
+                    child: Text('Resend', style: TextStyle(color: context.xText.withValues(alpha: 0.6)))),
+                Spacer(),
+                ElevatedButton(onPressed: _verifying ? null : _confirmCode,
+                    style: ElevatedButton.styleFrom(backgroundColor: context.xAccent, foregroundColor: Colors.black),
+                    child: Text(_verifying ? 'Checking…' : 'Confirm code')),
+              ]),
+            ],
 
             SizedBox(height: 24),
 
