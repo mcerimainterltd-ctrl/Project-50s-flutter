@@ -155,7 +155,9 @@ object XameTelVoiceManager {
                             "event" to "incoming_call",
                             "callSid" to callInvite.callSid,
                             "from" to callInvite.from,
-                            "to" to callInvite.to
+                            "to" to callInvite.to, // XAMETEL_CALLER_NAME_V1
+                            "callerName" to callInvite.customParameters["callerName"],
+                            "callerXameId" to callInvite.customParameters["callerXameId"]
                         )
 
                         Log.i(
@@ -180,7 +182,7 @@ object XameTelVoiceManager {
                         publishEvent(event)
                         // XAMETEL_RING_V1: ring, wake the screen and show on the lock screen like XamePage calls
                         try {
-                            val shown = (callInvite.from ?: "XameTel call").removePrefix("client:")
+                            val shown = (callInvite.customParameters["callerName"]?.takeIf { it.isNotBlank() } ?: callInvite.from ?: "XameTel call").removePrefix("client:")
                             CallService.start(context, shown, "voice", "xametel:" + callInvite.callSid)
                         } catch (e: Exception) { Log.e(TAG, "XameTel ring failed", e) }
                     }

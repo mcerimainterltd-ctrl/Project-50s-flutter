@@ -27,6 +27,8 @@ class XameTelEvent {
   final String callSid;
   final String? from;
   final String? to;
+  final String? callerName; // XAMETEL_CALLER_NAME_V1
+  final String? callerXameId;
 
   final bool autoAnswer; // XAMETEL_ANSWER_NOTIF_V1: Answer tapped on the notification
 
@@ -35,6 +37,8 @@ class XameTelEvent {
     required this.callSid,
     this.from,
     this.to,
+    this.callerName,
+    this.callerXameId,
     this.autoAnswer = false,
   });
 
@@ -44,6 +48,8 @@ class XameTelEvent {
       callSid: map['callSid'] as String? ?? '',
       from: map['from'] as String?,
       to: map['to'] as String?,
+      callerName: map['callerName'] as String?,
+      callerXameId: map['callerXameId'] as String?,
       autoAnswer: map['autoAnswer'] == true,
     );
   }

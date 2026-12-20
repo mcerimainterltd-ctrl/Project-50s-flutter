@@ -142,8 +142,12 @@ class _XameTelIncomingCallScreenState
   @override
   Widget build(BuildContext context) {
     final caller = widget.event.from?.trim();
-    final callerText =
-        caller == null || caller.isEmpty ? 'Unknown caller' : caller;
+    // XAMETEL_CALLER_NAME_V1: show the XamePage name for app-to-app calls, never the raw client: id
+    final cName = widget.event.callerName?.trim();
+    final cId = (widget.event.callerXameId?.trim().isNotEmpty == true) ? widget.event.callerXameId!.trim() : ((caller != null && caller.startsWith('client:')) ? caller.substring(7) : null);
+    final callerText = (cName != null && cName.isNotEmpty) ? cName
+        : (cId != null && cId.isNotEmpty) ? 'XamePage user $cId'
+        : (caller == null || caller.isEmpty ? 'Unknown caller' : caller);
 
     return PopScope(
       canPop: !_busy && !_connected,
@@ -193,7 +197,7 @@ class _XameTelIncomingCallScreenState
                     ? 'XameTel call connected'
                     : _busy
                         ? 'Connecting…'
-                        : 'Incoming XameTel call',
+                        : (cId != null && cId.isNotEmpty) ? 'Incoming XameTel call · $cId' : 'Incoming XameTel call',
                 style: TextStyle(
                   color: context.xText.withOpacity(0.55),
                   fontSize: 17,
