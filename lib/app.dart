@@ -710,13 +710,13 @@ class _XamePageAppState extends ConsumerState<XamePageApp> {
     );
   }
 
-  // XAMEPAGE_SHARE_MULTI_V1: one contact opens the chat to check first; several are sent straight away.
+  // XAMEPAGE_SHARE_MULTI_V1: choose one or several contacts, then Send, or Open chat to check first.
   Future<void> _handleSharedFiles(List<SharedMediaFile> files) async {
     final router = ref.read(routerProvider);
     final contacts = ref.read(contactsProvider).valueOrNull ?? [];
     final sheetContext = router.routerDelegate.navigatorKey.currentContext;
     if (contacts.isEmpty || sheetContext == null) return;
-    final picked = await showModalBottomSheet<List<String>>(
+    final choice = await showModalBottomSheet<ShareChoice>(
       context: sheetContext,
       isScrollControlled: true,
       backgroundColor: const Color(0xFF1A2332),
@@ -727,16 +727,61 @@ class _XamePageAppState extends ConsumerState<XamePageApp> {
         contacts: [for (final c in contacts) (id: c.id, name: c.name)],
       ),
     );
-    if (picked == null || picked.isEmpty || !mounted) return;
-    if (picked.length == 1) {
+    if (choice == null || choice.ids.isEmpty || !mounted) return;
+    final picked = choice.ids;
+    if (choice.openChat) {
       router.push('/chat/${picked.first}', extra: {'sharedFiles': files});
       return;
     }
-    if (sheetContext.mounted) {
-      ScaffoldMessenger.maybeOf(sheetContext)?.showSnackBar(
-          SnackBar(content: Text('Sharing with ${picked.length} contacts')));
+    if (!sheetContext.mounted) return;
+
+    // XAMEPAGE_SHARE_RETURN_V1: once the server confirms everything, go back to the app the share came from.
+    final names = {for (final c in contacts) c.id: c.name};
+    final navigator = Navigator.of(sheetContext, rootNavigator: true);
+    final sending = DialogRoute<void>(
+      context: sheetContext,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF1A2332),
+        content: Row(children: [
+          const SizedBox(width: 24, height: 24,
+              child: CircularProgressIndicator(strokeWidth: 3, color: Color(0xFF00B0A0))),
+          const SizedBox(width: 16),
+          Expanded(child: Text(
+              picked.length == 1 ? 'Sending to ${names[picked.first]}...' : 'Sending to ${picked.length} contacts...',
+              style: const TextStyle(color: Colors.white))),
+        ]),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Stay in XamePage', style: TextStyle(color: Color(0xFF00B0A0))),
+          ),
+        ],
+      ),
+    );
+    unawaited(navigator.push(sending));
+    List<String> unsent;
+    try {
+      unsent = await shareToChats(ref, picked, files);
+    } catch (e) {
+      debugPrint('XamePage share failed: $e');
+      unsent = picked;
     }
-    await shareToChats(ref, picked, files);
+    // Not current means the user chose to stay, or a call or the app lock is on top.
+    final goBack = sending.isCurrent;
+    if (sending.isActive) navigator.removeRoute(sending);
+    if (sheetContext.mounted) {
+      ScaffoldMessenger.maybeOf(sheetContext)?.showSnackBar(SnackBar(
+        duration: Duration(seconds: unsent.isEmpty ? 2 : 10),
+        content: Text(unsent.isEmpty
+            ? 'Sent'
+            : 'Not confirmed as sent to ${unsent.map((id) => names[id] ?? id).join(', ')}. Check the chat before sending again.'),
+      ));
+    }
+    if (unsent.isNotEmpty || !goBack) return;
+    try {
+      await const MethodChannel('com.xamepage.app/android_bridge').invokeMethod('returnToPreviousApp');
+    } catch (_) {} // iPhone: no such option, so XamePage stays open
   }
 
   @override

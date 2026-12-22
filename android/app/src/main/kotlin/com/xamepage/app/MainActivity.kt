@@ -235,6 +235,8 @@ class MainActivity : FlutterFragmentActivity() {
                                 pm.hasSystemFeature("amazon.hardware.fire_tv")
                             )
                         }
+                    // XAMEPAGE_SHARE_RETURN_V1
+                    "returnToPreviousApp" -> result.success(this@MainActivity.moveTaskToBack(true))
                     "startNativePresence" -> {
                         val token = call.argument<String>("token")
                         if (token.isNullOrBlank()) {

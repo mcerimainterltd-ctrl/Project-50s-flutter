@@ -607,6 +607,9 @@ class SocketService {
     return ctrl.stream;
   }
 
+  // XAMEPAGE_SHARE_RETURN_V1: ids of messages the server confirmed it saved.
+  final Set<String> confirmedSends = {};
+
   void emit(String event, dynamic data) {
     if (event == 'make-answer') {
       final answer = data is Map ? data['answer'] : null;
@@ -615,6 +618,16 @@ class SocketService {
           'recipient=${data is Map ? data['recipientId'] : null} '
           'type=${answer is Map ? answer['type'] : null} '
           'sdpLength=${answer is Map ? (answer['sdp']?.toString().length ?? 0) : 0}');
+    }
+
+    if (event == 'send-message' && data is Map && data['message'] is Map) {
+      final id = '${data['message']['id']}';
+      _socket?.emitWithAck(event, data, ack: (reply) {
+        if (reply is! Map || reply['success'] != true) return;
+        if (confirmedSends.length > 500) confirmedSends.remove(confirmedSends.first);
+        confirmedSends.add(id);
+      });
+      return;
     }
 
     if (data != null) _socket?.emit(event, data);

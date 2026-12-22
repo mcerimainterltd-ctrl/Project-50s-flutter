@@ -4,9 +4,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
+import 'package:xamepage/core/services/socket_service.dart';
 import 'package:xamepage/features/messaging/providers/chat_provider.dart';
+import 'package:xamepage/shared/models/message.dart';
 
 typedef ShareContact = ({String id, String name});
+typedef ShareChoice = ({List<String> ids, bool openChat});
 
 bool _isText(SharedMediaFile f) => f.type == SharedMediaType.text || f.type == SharedMediaType.url;
 
@@ -25,23 +28,47 @@ String _mime(SharedMediaFile f, String path) {
   return 'application/octet-stream';
 }
 
-// Sends the shared items to each chosen chat. A failed upload is marked in that chat, as usual.
-Future<void> shareToChats(WidgetRef ref, List<String> ids, List<SharedMediaFile> files) async {
+// XAMEPAGE_SHARE_RETURN_V1
+// Sends the shared items to each chosen chat, then waits for the server to confirm every one.
+// Returns the contacts that could not be confirmed; an empty list means everything was sent.
+Future<List<String>> shareToChats(WidgetRef ref, List<String> ids, List<SharedMediaFile> files) async {
+  final socket = ref.read(socketServiceProvider);
   final chats = [for (final id in ids) ref.read(chatProvider(id).notifier)];
   await Future.delayed(const Duration(milliseconds: 400)); // lets each chat load its saved messages first
-  for (final chat in chats) {
+  for (var i = 0; i < 75 && !socket.isConnected; i++) {
+    await Future.delayed(const Duration(milliseconds: 200));
+  }
+  if (!socket.isConnected) return ids; // no connection: nothing is sent
+
+  final failed = <String>{};
+  final waiting = <String, String>{}; // message id -> contact id
+  for (var i = 0; i < ids.length; i++) {
     for (final f in files) {
+      final startedAt = DateTime.now().millisecondsSinceEpoch;
+      final before = {for (final m in ref.read(chatProvider(ids[i]))) m.id};
       try {
-        if (f.path.trim().isEmpty) continue;
-        if (_isText(f)) { await chat.sendMessage(f.path); continue; }
         final path = f.path.startsWith('file://') ? Uri.parse(f.path).toFilePath() : f.path;
-        final file = File(path);
-        if (await file.exists()) await chat.sendFile(file, _mime(f, path));
+        if (_isText(f)) {
+          if (f.path.trim().isNotEmpty) await chats[i].sendMessage(f.path);
+        } else if (await File(path).exists()) {
+          await chats[i].sendFile(File(path), _mime(f, path));
+        }
       } catch (e) {
-        debugPrint('XamePage share to several contacts failed: $e');
+        debugPrint('XamePage share failed: $e');
+      }
+      final added = ref.read(chatProvider(ids[i])).where((m) =>
+          m.direction == MessageDirection.sent && m.ts >= startedAt && !before.contains(m.id)).toList();
+      if (added.isEmpty || added.any((m) => m.status == 'failed')) failed.add(ids[i]);
+      for (final m in added) {
+        if (m.status != 'failed') waiting[m.id] = ids[i];
       }
     }
   }
+  for (var i = 0; i < 100 && !waiting.keys.every(socket.confirmedSends.contains); i++) {
+    await Future.delayed(const Duration(milliseconds: 200));
+  }
+  waiting.forEach((id, contact) { if (!socket.confirmedSends.contains(id)) failed.add(contact); });
+  return ids.where(failed.contains).toList();
 }
 
 class ShareToContactsSheet extends StatefulWidget {
@@ -56,6 +83,9 @@ class _ShareToContactsSheetState extends State<ShareToContactsSheet> {
   static const _teal = Color(0xFF00B0A0);
   final List<String> _picked = [];
   String _search = '';
+
+  void _done({required bool openChat}) =>
+      Navigator.pop<ShareChoice>(context, (ids: List<String>.of(_picked), openChat: openChat));
 
   String get _preview {
     final text = widget.files.where(_isText).map((f) => f.path.trim()).join(' ');
@@ -126,14 +156,29 @@ class _ShareToContactsSheetState extends State<ShareToContactsSheet> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: _teal, foregroundColor: Colors.black, minimumSize: const Size.fromHeight(48)),
-                onPressed: _picked.isEmpty ? null : () => Navigator.pop(context, List<String>.of(_picked)),
-                child: Text(
-                    _picked.isEmpty ? 'Choose contacts' : _picked.length == 1 ? 'Open chat' : 'Send to ${_picked.length} contacts',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-              ),
+              child: Row(children: [
+                if (_picked.length == 1) ...[
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                          foregroundColor: _teal, side: const BorderSide(color: _teal), minimumSize: const Size.fromHeight(48)),
+                      onPressed: () => _done(openChat: true),
+                      child: const Text('Open chat', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: _teal, foregroundColor: Colors.black, minimumSize: const Size.fromHeight(48)),
+                    onPressed: _picked.isEmpty ? null : () => _done(openChat: false),
+                    child: Text(
+                        _picked.isEmpty ? 'Choose contacts' : _picked.length == 1 ? 'Send' : 'Send to ${_picked.length} contacts',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ]),
             ),
           ]),
         ),
