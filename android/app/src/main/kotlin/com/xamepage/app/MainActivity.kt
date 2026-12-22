@@ -236,7 +236,11 @@ class MainActivity : FlutterFragmentActivity() {
                             )
                         }
                     // XAMEPAGE_SHARE_RETURN_V1
-                    "returnToPreviousApp" -> result.success(this@MainActivity.moveTaskToBack(true))
+                    "returnToPreviousApp" -> { // XAMEPAGE_SHARE_RETURN_V2
+                        val ownWindow = this@MainActivity.isTaskRoot
+                        result.success(true)
+                        if (ownWindow) this@MainActivity.moveTaskToBack(true) else this@MainActivity.finish()
+                    }
                     "startNativePresence" -> {
                         val token = call.argument<String>("token")
                         if (token.isNullOrBlank()) {
