@@ -73,6 +73,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         final path = shared.path as String?;
         if (path == null || path.isEmpty) continue;
 
+        // XAMEPAGE_SHARE_TEXT_V1: text and links are not files; put them in the message box to check and send.
+        final kind = (shared.type as Enum).name;
+        if (kind == 'text' || kind == 'url') {
+          if (!mounted) return;
+          setState(() {
+            _msgCtrl.value = TextEditingValue(text: path, selection: TextSelection.collapsed(offset: path.length));
+          });
+          continue;
+        }
+
         // receive_sharing_intent normally supplies an absolute local path.
         // Also tolerate file:// paths.
         final filePath = path.startsWith('file://')
