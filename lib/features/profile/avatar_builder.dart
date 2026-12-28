@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:xamepage/core/config/constants.dart';
 import 'package:xamepage/core/theme/app_theme.dart';
+import 'package:xamepage/core/services/session_headers.dart'; // XAMEPAGE_PROFILE_OWNER_V1
 
 // ── Palettes ──────────────────────────────────────────────────────────────────
 const _skinColors = ['#FDDBB4','#F5C89A','#E8A87C','#C68642','#8D5524','#4A2912'];
@@ -334,6 +335,7 @@ class _AvatarBuilderSheetState extends State<AvatarBuilderSheet> {
       if (res.statusCode == 200) {
         final req = http.MultipartRequest('POST',
             Uri.parse('${widget.serverUrl}/api/update-profile'));
+        req.headers.addAll(await sessionAuthHeaders()); // XAMEPAGE_PROFILE_OWNER_V1
         req.fields['userId'] = widget.xameId;
         req.files.add(http.MultipartFile.fromBytes('profilePic', res.bodyBytes,
             filename: 'avatar.png'));

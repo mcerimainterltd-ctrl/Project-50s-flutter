@@ -15,6 +15,7 @@ import '../../settings/screens/theme_picker_screen.dart';
 import '../../../core/theme/app_theme.dart';
 import '../avatar_builder.dart';
 import '../../../core/services/socket_service.dart';
+import '../../../core/services/session_headers.dart'; // XAMEPAGE_PROFILE_OWNER_V1
 
 // ── Providers ─────────────────────────────────────────────────────────────────
 final _sessionsProvider = FutureProvider.autoDispose
@@ -195,7 +196,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               _newImage!.path, filename: 'profile_pic.jpg'),
       });
 
-      final res = await _dio.post('/api/update-profile', data: form);
+      final res = await _dio.post('/api/update-profile', data: form,
+          options: Options(headers: await sessionAuthHeaders())); // XAMEPAGE_PROFILE_OWNER_V1
       if (res.data['success'] == true) {
         final serverPic = res.data['profilePicUrl'] as String?;
         String? newPic;
