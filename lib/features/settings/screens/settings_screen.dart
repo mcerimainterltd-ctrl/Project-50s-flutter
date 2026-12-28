@@ -254,10 +254,18 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _version = '';
+  int _helpUnread = 0; // XAMEPAGE_SUPPORT_LIVE_V1
+
+  Future<void> _checkHelp() async {
+    final n = await supportUnread(const SupportConfig(serverUrl: AppConstants.serverUrl, app: 'xamepage', headers: sessionAuthHeaders,
+        style: SupportStyle(bg: Colors.black, card: Colors.black, text: Colors.white, muted: Colors.grey, accent: Colors.teal)));
+    if (mounted) setState(() => _helpUnread = n);
+  }
 
   @override
   void initState() {
     super.initState();
+    _checkHelp(); // XAMEPAGE_SUPPORT_LIVE_V1
     PackageInfo.fromPlatform().then((info) {
       if (mounted) setState(() => _version = '${info.version} (${info.buildNumber})');
     });
@@ -615,13 +623,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               theme:    theme,
               icon:     Icons.help_outline_rounded,
               title:    'Get help',
-              subtitle: 'Report a problem and read our replies',
+              subtitle: _helpUnread > 0 ? '🔴 You have a new reply from support' : 'Report a problem and read our replies',
               onTap:    () => Navigator.push(context, MaterialPageRoute<void>(
                   builder: (_) => SupportScreen(config: SupportConfig(
                     serverUrl: AppConstants.serverUrl, app: 'xamepage', headers: sessionAuthHeaders,
                     style: SupportStyle(bg: context.xBg, card: context.xCard, text: context.xText,
                         muted: context.xMuted, accent: context.xPrimary, danger: context.xDanger,
-                        onAccent: context.xPrimary.computeLuminance() > 0.45 ? Colors.black : Colors.white))))),
+                        onAccent: context.xPrimary.computeLuminance() > 0.45 ? Colors.black : Colors.white))))).then((_) => _checkHelp()),
             ),
             _NavTile(
               theme:    theme,

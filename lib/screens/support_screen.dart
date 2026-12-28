@@ -1,5 +1,6 @@
 // lib/screens/support_screen.dart
 // XAMEPAGE_SUPPORT_UI_V1: report a problem, add a picture, and read and answer support replies. The kinds of problem come from the server.
+import 'dart:async';
 import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -67,6 +68,47 @@ Future<_Reply> _call(SupportConfig c, String path, {Map<String, String>? fields,
   }
 }
 
+/// How many tickets have a support reply that was not read yet. 0 when it cannot be checked.
+Future<int> supportUnread(SupportConfig c) async {
+  final r = await _call(c, '/tickets');
+  final n = r.data['unread'];
+  return r.ok && n is num ? n.toInt() : 0;
+}
+
+/// XAMEPAGE_SUPPORT_LIVE_V1: looks for new replies while a screen is in front, and again when the app is reopened.
+mixin _LiveCheck<T extends StatefulWidget> on State<T>, WidgetsBindingObserver {
+  Timer? _timer;
+  bool _checking = false, _front = true;
+  Duration get checkEvery;
+  Future<void> check();
+
+  void startChecking() {
+    WidgetsBinding.instance.addObserver(this);
+    _timer = Timer.periodic(checkEvery, (_) => _tick());
+  }
+
+  void stopChecking() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+  }
+
+  Future<void> _tick() async {
+    if (_checking || !_front || !mounted || ModalRoute.of(context)?.isCurrent == false) return;
+    _checking = true;
+    try {
+      await check();
+    } finally {
+      _checking = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _front = state == AppLifecycleState.resumed;
+    if (_front) _tick();
+  }
+}
+
 List<Map<String, dynamic>> _maps(dynamic v) =>
     v is List ? v.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList() : <Map<String, dynamic>>[];
 
@@ -125,7 +167,11 @@ class SupportScreen extends StatefulWidget {
   State<SupportScreen> createState() => _SupportScreenState();
 }
 
-class _SupportScreenState extends State<SupportScreen> {
+class _SupportScreenState extends State<SupportScreen> with WidgetsBindingObserver, _LiveCheck<SupportScreen> {
+  @override
+  Duration get checkEvery => const Duration(seconds: 20);
+  @override
+  Future<void> check() => _load(quiet: true);
   List<Map<String, dynamic>> _tickets = [];
   bool _loading = true;
   String _error = '';
@@ -134,11 +180,18 @@ class _SupportScreenState extends State<SupportScreen> {
   void initState() {
     super.initState();
     _load();
+    startChecking();
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    stopChecking();
+    super.dispose();
+  }
+
+  Future<void> _load({bool quiet = false}) async {
     final r = await _call(widget.config, '/tickets');
-    if (!mounted) return;
+    if (!mounted || (quiet && !r.ok)) return;
     setState(() {
       _loading = false;
       _error = r.ok ? '' : (r.message.isEmpty ? 'Could not load your tickets.' : r.message);
@@ -163,7 +216,7 @@ class _SupportScreenState extends State<SupportScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
-            Text('Tell us what happened. We answer here, in the official XamePage chat and by email.',
+            Text('Tell us what happened. We answer here, and tell you in the official XamePage chat when a reply is ready.',
                 style: TextStyle(color: s.muted, fontSize: 14, height: 1.4)),
             const SizedBox(height: 16),
             _mainButton(s, 'Report a problem', () => _open(SupportNewScreen(config: widget.config))),
@@ -409,8 +462,14 @@ class SupportTicketScreen extends StatefulWidget {
   State<SupportTicketScreen> createState() => _SupportTicketScreenState();
 }
 
-class _SupportTicketScreenState extends State<SupportTicketScreen> {
+class _SupportTicketScreenState extends State<SupportTicketScreen> with WidgetsBindingObserver, _LiveCheck<SupportTicketScreen> {
+  @override
+  Duration get checkEvery => const Duration(seconds: 8);
+  @override
+  Future<void> check() => _refresh();
+
   final _text = TextEditingController();
+  final _scroll = ScrollController();
   late Map<String, dynamic> _t = widget.ticket;
   String _id = _newId();
   String _error = '';
@@ -421,23 +480,38 @@ class _SupportTicketScreenState extends State<SupportTicketScreen> {
   void initState() {
     super.initState();
     if (_t['unread'] == true) _call(widget.config, '/tickets/${_t['no']}/read', fields: const {'read': '1'});
+    startChecking();
+    _refresh();
+    _toEnd();
   }
+
+  /// Shows the newest message.
+  void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _scroll.hasClients) {
+      _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    }
+  });
 
   @override
   void dispose() {
+    stopChecking();
+    _scroll.dispose();
     _text.dispose();
     super.dispose();
   }
 
   Future<void> _refresh() async {
-    final r = await _call(widget.config, '/tickets');
-    if (!mounted || !r.ok) return;
-    for (final t in _maps(r.data['tickets'])) {
-      if (t['no'] == _t['no']) {
-        setState(() => _t = t);
-        if (t['unread'] == true) _call(widget.config, '/tickets/${t['no']}/read', fields: const {'read': '1'});
-      }
+    final r = await _call(widget.config, '/tickets/${_t['no']}');
+    final ticket = r.data['ticket'];
+    if (!mounted || !r.ok || ticket is! Map) return;
+    final t = Map<String, dynamic>.from(ticket);
+    final had = _maps(_t['messages']).length, has = _maps(t['messages']).length;
+    if (has < had) return; // an answer that left before our own message arrived
+    if (has > had || t['status'] != _t['status']) {
+      setState(() => _t = t);
+      if (has > had) _toEnd();
     }
+    if (t['unread'] == true) await _call(widget.config, '/tickets/${t['no']}/read', fields: const {'read': '1'});
   }
 
   Future<void> _send() async {
@@ -453,6 +527,7 @@ class _SupportTicketScreenState extends State<SupportTicketScreen> {
       if (r.ok && ticket is Map) {
         _t = Map<String, dynamic>.from(ticket);
         _text.clear(); _photo = null; _id = _newId();
+        _toEnd();
       } else {
         _error = r.message.isEmpty ? 'Not sent. Please try again.' : r.message;
       }
@@ -470,6 +545,7 @@ class _SupportTicketScreenState extends State<SupportTicketScreen> {
         Expanded(child: RefreshIndicator(
           onRefresh: _refresh, color: s.accent,
           child: ListView(
+            controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
