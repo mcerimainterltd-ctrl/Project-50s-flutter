@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
+import 'package:url_launcher/url_launcher.dart'; // XAMEPAGE_SUPPORT_UI_V1
 import '../../../core/config/constants.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/push_service.dart';
@@ -370,6 +371,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   )),
                 ),
               ),
+              const SizedBox(height: 12),
+              Center(child: TextButton( // XAMEPAGE_SUPPORT_UI_V1
+                onPressed: () => launchUrl(Uri.parse('https://xamepage.com/support'), mode: LaunchMode.externalApplication),
+                child: Text("Can't sign in? Contact support", style: TextStyle(color: context.xMuted, fontSize: 13)),
+              )),
             ],
           ),
         ),

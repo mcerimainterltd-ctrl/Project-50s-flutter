@@ -21,6 +21,8 @@ import 'theme_picker_screen.dart';
 import '../../messaging/screens/chat_wallpaper.dart';
 import '../../calling/call_settings.dart';
 import 'battery_guide_screen.dart';
+import '../../../core/services/session_headers.dart';
+import '../../../screens/support_screen.dart'; // XAMEPAGE_SUPPORT_UI_V1
 
 // ── Settings state ────────────────────────────────────────────────────────────
 class SettingsData {
@@ -608,6 +610,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               title:    'Presence Diagnostics',
               subtitle: 'Check native presence service status',
               onTap:    () => _showPresenceDiagnostics(context),
+            ),
+            _NavTile( // XAMEPAGE_SUPPORT_UI_V1
+              theme:    theme,
+              icon:     Icons.help_outline_rounded,
+              title:    'Get help',
+              subtitle: 'Report a problem and read our replies',
+              onTap:    () => Navigator.push(context, MaterialPageRoute<void>(
+                  builder: (_) => SupportScreen(config: SupportConfig(
+                    serverUrl: AppConstants.serverUrl, app: 'xamepage', headers: sessionAuthHeaders,
+                    style: SupportStyle(bg: context.xBg, card: context.xCard, text: context.xText,
+                        muted: context.xMuted, accent: context.xPrimary, danger: context.xDanger,
+                        onAccent: context.xPrimary.computeLuminance() > 0.45 ? Colors.black : Colors.white))))),
             ),
             _NavTile(
               theme:    theme,

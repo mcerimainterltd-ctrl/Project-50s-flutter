@@ -81,7 +81,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   void _loadUser() {
     final user = ref.read(currentUserProvider);
     if (user == null) return;
-    _nameCtrl.text = user.preferredName ?? user.firstName;
+    // XAMEPAGE_SUPPORT_UI_V1: an empty display name starts as the first name, so a new user can save a photo
+    final shown = (user.preferredName ?? '').trim();
+    _nameCtrl.text = shown.isNotEmpty ? shown : user.firstName.replaceAll('&#x27;', "'");
     _statusEmoji   = user.personalStatusEmoji   ?? '';
     _statusMessage = user.personalStatusMessage ?? '';
     setState(() {
@@ -241,7 +243,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         _snack(res.data['message'] ?? 'Failed to save profile');
       }
     } catch (e) {
-      _snack('Error saving profile');
+      final why = e is DioException && e.response?.data is Map ? e.response?.data['message'] : null; // XAMEPAGE_SUPPORT_UI_V1
+      _snack(why?.toString() ?? 'Error saving profile');
     } finally {
       setState(() => _saving = false);
     }

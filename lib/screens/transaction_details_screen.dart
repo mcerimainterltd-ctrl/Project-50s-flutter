@@ -7,6 +7,9 @@ import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import '../core/config/constants.dart';
+import '../core/services/session_headers.dart';
+import 'support_screen.dart'; // XAMEPAGE_SUPPORT_UI_V1
 
 const _kTeal  = Color(0xFF00B0A0);
 const _kBg    = Color(0xFF0D1520);
@@ -210,43 +213,11 @@ class TransactionDetailsScreen extends StatelessWidget {
   }
 
   void _reportIssue(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: _kCard,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Report an Issue', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          const Text('Describe the issue with this transaction. Our support team will review it.',
-              style: TextStyle(color: _kMuted, fontSize: 12)),
-          const SizedBox(height: 16),
-          TextField(
-            maxLines: 4,
-            style: const TextStyle(color: Colors.white, fontSize: 13),
-            decoration: InputDecoration(
-              hintText: 'e.g. Recipient has not received funds...',
-              hintStyle: const TextStyle(color: _kMuted),
-              filled: true,
-              fillColor: _kBg,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-            ),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(width: double.infinity, child: ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Issue reported. We\'ll get back to you shortly.')));
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: _kTeal, padding: const EdgeInsets.symmetric(vertical: 14)),
-            child: const Text('Submit Report', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-          )),
-        ]),
-      ),
-    );
+    // XAMEPAGE_SUPPORT_UI_V1: goes to the support team with the transaction reference
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SupportNewScreen(
+      config: const SupportConfig(serverUrl: AppConstants.serverUrl, app: 'xamepage', headers: sessionAuthHeaders,
+          style: SupportStyle(bg: _kBg, card: _kCard, text: Colors.white, muted: _kMuted, accent: _kTeal)),
+      txRef: txRef, about: '$description · ${fmt(amount)}')));
   }
 
   // The receipt widget — intended transfer amount only, no fee breakdown
