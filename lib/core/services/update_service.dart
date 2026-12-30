@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config/constants.dart';
 
@@ -11,45 +13,63 @@ class UpdateService {
     receiveTimeout: const Duration(seconds: 10),
   ));
 
+  static const _buildKey = 'xamepage_update_asked_build_v1';
+  static const _untilKey = 'xamepage_update_ask_after_v1';
+
+  // XAMEPAGE_UPDATE_FIX_V1: compares with the build really installed. People who installed from Google Play are only ever sent to Google Play.
   static Future<void> checkForUpdate(BuildContext context) async {
     try {
-      final res  = await _dio.get('/api/app/version');
+      final info     = await PackageInfo.fromPlatform();
+      final mine     = int.tryParse(info.buildNumber) ?? 0;
+      if (mine <= 0) return;
+      final fromPlay = Platform.isAndroid && info.installerStore == 'com.android.vending';
+      final res  = await _dio.get('/api/app/version', queryParameters: {'build': mine, 'source': fromPlay ? 'play' : 'direct'});
       final data = res.data as Map<String, dynamic>;
       if (data['success'] != true) return;
 
-      final serverBuild = (data['buildNumber'] as num?)?.toInt() ?? 0;
+      final serverBuild = (data[fromPlay ? 'playBuild' : 'buildNumber'] as num?)?.toInt() ?? 0;
       final forceUpdate = data['forceUpdate'] as bool? ?? false;
       final downloadUrl = data['downloadUrl'] as String? ?? '';
       final ipaUrl      = data['ipaUrl']      as String? ?? '';
       final changelog   = data['changelog']   as String? ?? 'Bug fixes and improvements.';
       final version     = data['version']     as String? ?? '';
-      final effectiveUrl = Platform.isIOS && ipaUrl.isNotEmpty ? ipaUrl : downloadUrl;
+      final effectiveUrl = fromPlay
+          ? 'https://play.google.com/store/apps/details?id=${info.packageName}'
+          : Platform.isIOS ? ipaUrl : downloadUrl;
 
-      if (serverBuild <= AppConstants.appBuildNumber) return;
+      if (serverBuild <= mine || !effectiveUrl.startsWith('https://')) return;
+      final prefs = await SharedPreferences.getInstance();
+      if (!forceUpdate && prefs.getInt(_buildKey) == serverBuild &&
+          DateTime.now().millisecondsSinceEpoch < (prefs.getInt(_untilKey) ?? 0)) return;
       if (!context.mounted) return;
 
-      showDialog(
+      await showDialog(
         context: context,
-        barrierDismissible: !forceUpdate,
+        barrierDismissible: false,
         builder: (_) => _UpdateDialog(
           version:     version,
           changelog:   changelog,
           downloadUrl: effectiveUrl,
           forceUpdate: forceUpdate,
+          fromPlay:    fromPlay,
         ),
       );
+      // Closed with Later, so ask again tomorrow, or sooner if there is a newer build
+      await prefs.setInt(_buildKey, serverBuild);
+      await prefs.setInt(_untilKey, DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch);
     } catch (_) {}
   }
 }
 
 class _UpdateDialog extends StatelessWidget {
   final String version, changelog, downloadUrl;
-  final bool   forceUpdate;
+  final bool   forceUpdate, fromPlay;
   const _UpdateDialog({
     required this.version,
     required this.changelog,
     required this.downloadUrl,
     required this.forceUpdate,
+    required this.fromPlay,
   });
 
   @override
@@ -117,12 +137,11 @@ class _UpdateDialog extends StatelessWidget {
           ElevatedButton.icon(
             onPressed: () async {
               final uri = Uri.parse(downloadUrl);
-              if (await canLaunchUrl(uri)) {
-                await launchUrl(uri, mode: LaunchMode.externalApplication);
-              }
+              if (!forceUpdate) Navigator.pop(context);
+              try { await launchUrl(uri, mode: LaunchMode.externalApplication); } catch (_) {}
             },
-            icon: const Icon(Icons.download_rounded, size: 16),
-            label: const Text('Download Now'),
+            icon: Icon(fromPlay ? Icons.shop_rounded : Icons.download_rounded, size: 16),
+            label: const Text('Update'),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF00B0A0),
               foregroundColor: Colors.white,
